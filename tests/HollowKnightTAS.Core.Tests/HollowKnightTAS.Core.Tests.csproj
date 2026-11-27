@@ -160,6 +160,8 @@
              Link="Verification\RecordingClockCalibrationPolicy.cs" />
     <Compile Include="..\..\src\HollowKnightTAS.ClockPayload\SceneRngSeedDerivation.cs"
              Link="Verification\SceneRngSeedDerivation.cs" />
+    <Compile Include="..\..\src\HollowKnightTAS.ClockPayload\ModWallClockFilter.cs"
+             Link="Movie\ModWallClockFilter.cs" />
     <Compile Include="..\..\src\HollowKnightTAS.Runtime\Control\T24DeferredRecordingArmGate.cs"
              Link="Verification\T24DeferredRecordingArmGate.cs" />
   </ItemGroup>

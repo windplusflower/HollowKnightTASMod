@@ -9,7 +9,7 @@ namespace HollowKnightTAS.ClockPayload
     public static class EarlyModWallClockBootstrap
     {
         private static int installed;
-        private static CustomKnightModWallClockPolicy? policy;
+        private static ModWallClockPolicy? policy;
         private static IsolatedOnlinePolicy? online;
         private static CanonicalParticleRandomPolicy? particles;
 
@@ -42,7 +42,7 @@ namespace HollowKnightTAS.ClockPayload
                 particles = new CanonicalParticleRandomPolicy();
             if (NativeExecutionProfile.UsesIsolatedOnline(NativeExecutionProfile.SelectedProfileId))
                 online = new IsolatedOnlinePolicy();
-            policy = new CustomKnightModWallClockPolicy();
+            policy = new ModWallClockPolicy();
         }
 
         public static bool IsPreloadActive => EarlyModPreloadBridge.IsPreloadActive;
