@@ -162,12 +162,16 @@ namespace HollowKnightTAS.Runtime.FullRun
 
         /// <summary>
         /// Resets pooled/spawned transient instances, cross-scene static state, DDOL HUD/companion transient
-        /// state, and inactive Hero effect lifecycles at an S0 boundary.
+        /// state, and scene-local Hero effects and their lifecycles at an S0 boundary.
         /// </summary>
         internal static void ResetBoundaryEnvironment(LeanS0GateReceipt receipt, HeroController? hero)
         {
             if (receipt == null) throw new ArgumentNullException(nameof(receipt));
             NormalizeTimeControllerAtBoundary();
+            if (hero != null)
+            {
+                StopSceneLocalEffect(hero.heroDeathPrefab);
+            }
             receipt.ResetObjectPoolInstances = ResetObjectPoolToCleanInitialState(hero);
             receipt.SweptStaleITweens += LeanS0Gate.SweepStaleITweens();
             receipt.ResetHeroInactiveLifecycles = ResetHeroInactiveRandomizerLifecycles(hero);
@@ -194,6 +198,18 @@ namespace HollowKnightTAS.Runtime.FullRun
                     }
                 }
             }
+        }
+
+        private static void StopSceneLocalEffect(GameObject? effect)
+        {
+            if (effect == null || !effect.scene.IsValid() || !effect.activeSelf)
+            {
+                return;
+            }
+
+            SilenceAndClearEffects(effect);
+            effect.SetActive(false);
+            Modding.Logger.LogDebug("[HKTAS] Stopped a scene-local effect before restoring component lifecycles at S0.");
         }
 
         private static void NormalizeTimeControllerAtBoundary()

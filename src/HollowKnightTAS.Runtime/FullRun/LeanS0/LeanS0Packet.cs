@@ -168,6 +168,8 @@ namespace HollowKnightTAS.Runtime.FullRun
         public float[]? Position { get; set; }
         public float[]? RbPosition { get; set; }
         public float[]? RbVelocity { get; set; }
+        public float? HurtboxHeight { get; set; }
+        public float? HurtboxOffsetY { get; set; }
     }
 
     public sealed class LeanS0KnightFsmsState
@@ -397,7 +399,7 @@ namespace HollowKnightTAS.Runtime.FullRun
 
     public static class LeanS0PacketCodec
     {
-        public const string SchemaVersion = "lean-s0-packet-v1";
+        public const string SchemaVersion = "lean-s0-packet-v2";
         private static readonly byte[] MagicBytes = { (byte)'L', (byte)'N', (byte)'S', (byte)'0' };
         private const int BinaryFormatVersion = 1;
         private const int HeaderBytes = 4 + 4 + 4 + 32; // Magic(4) + Version(4) + CompressedLength(4) + Sha256(32)
@@ -675,6 +677,11 @@ namespace HollowKnightTAS.Runtime.FullRun
                 || (packet.C7_HeroController.RbVelocity != null && packet.C7_HeroController.RbVelocity.Length != 2))
             {
                 throw new InvalidDataException("LeanS0 C7_HeroController spatial array dimensions are invalid.");
+            }
+            if (!(packet.C7_HeroController.HurtboxHeight is float height) || height < 0f || float.IsNaN(height) || float.IsInfinity(height)
+                || !(packet.C7_HeroController.HurtboxOffsetY is float offsetY) || float.IsNaN(offsetY) || float.IsInfinity(offsetY))
+            {
+                throw new InvalidDataException("LeanS0 C7_HeroController hurtbox height and vertical offset are missing or invalid.");
             }
             if (packet.C12_ControlPlane.MovieFrame < 0 || packet.C12_ControlPlane.NativeFrame < 0
                 || packet.C12_ControlPlane.ConsumedSamples < 0 || packet.C12_ControlPlane.SkippedLoadingFrames < 0)

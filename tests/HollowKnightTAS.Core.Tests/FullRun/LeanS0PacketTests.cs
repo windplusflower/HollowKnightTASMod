@@ -77,7 +77,9 @@ namespace HollowKnightTAS.Core.Tests.FullRun
                     HitsSinceShielded = 2,
                     WieldingLantern = false,
                     BlockerFix = true,
-                    JumpedSteps = 12
+                    JumpedSteps = 12,
+                    HurtboxHeight = 1.16978645f,
+                    HurtboxOffsetY = -0.6942673f
                 },
                 C8_KnightFsms = new LeanS0KnightFsmsState
                 {
@@ -172,6 +174,8 @@ namespace HollowKnightTAS.Core.Tests.FullRun
             Assert.AreEqual(original.C3_BossSequence.SequenceName, decoded.C3_BossSequence.SequenceName);
             Assert.IsTrue(decoded.C3_BossSequence.HasPendingSequenceSetup);
             Assert.AreEqual(12, decoded.C7_HeroController.JumpedSteps);
+            Assert.AreEqual(1.16978645f, decoded.C7_HeroController.HurtboxHeight);
+            Assert.AreEqual(-0.6942673f, decoded.C7_HeroController.HurtboxOffsetY);
             Assert.IsTrue(decoded.C8_KnightFsms.DreamReturnBools["Dream Returning"]);
             Assert.AreEqual(12.5f, decoded.C8_KnightFsms.DreamReturnFloats["Gate X"]);
             Assert.AreEqual(10f, decoded.C8_KnightFsms.DreamReturnVector2s["Respawn Pos"][0]);
@@ -204,6 +208,33 @@ namespace HollowKnightTAS.Core.Tests.FullRun
                 .Replace(LeanS0PacketCodec.SchemaVersion, "lean-s0-packet-v999");
 
             Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.DeserializeJson(json));
+        }
+
+        [TestMethod]
+        public void DeserializeJson_RejectsLegacyPacketWithoutHurtboxState()
+        {
+            var legacy = Newtonsoft.Json.Linq.JObject.Parse(LeanS0PacketCodec.SerializeJson(CreateSamplePacket()));
+            legacy[nameof(LeanS0Packet.Schema)] = "lean-s0-packet-v1";
+            var hero = (Newtonsoft.Json.Linq.JObject)legacy[nameof(LeanS0Packet.C7_HeroController)]!;
+            hero.Remove(nameof(LeanS0HeroControllerState.HurtboxHeight));
+            hero.Remove(nameof(LeanS0HeroControllerState.HurtboxOffsetY));
+
+            Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.DeserializeJson(legacy.ToString()));
+        }
+
+        [TestMethod]
+        [DataRow(null, -0.703125f)]
+        [DataRow(1.1875f, null)]
+        [DataRow(-1f, 0f)]
+        [DataRow(float.NaN, 0f)]
+        [DataRow(1.1875f, float.PositiveInfinity)]
+        public void Validate_RejectsMissingOrInvalidHurtboxState(float? height, float? offsetY)
+        {
+            var packet = CreateSamplePacket();
+            packet.C7_HeroController.HurtboxHeight = height;
+            packet.C7_HeroController.HurtboxOffsetY = offsetY;
+
+            Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.Validate(packet));
         }
 
         [TestMethod]

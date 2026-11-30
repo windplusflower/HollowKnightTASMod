@@ -207,6 +207,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             SceneData sd = SceneData.instance ?? throw new InvalidOperationException("Target SceneData.instance is null.");
             GameManager gm = GameManager.instance ?? throw new InvalidOperationException("Target GameManager.instance is null.");
             HeroController hero = HeroController.SilentInstance ?? throw new InvalidOperationException("Target HeroController.SilentInstance is null.");
+            BoxCollider2D hurtbox = RequireHeroHurtbox(hero);
 
             // C12 clock and FsmTime carry must run first in the exact HTC1/FsmTime sequence.
             ApplyControlPlaneClock(packet.C12_ControlPlane, targetNativeFrame, clock, importRandom, importObserver, out restoredOrigin);
@@ -233,7 +234,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             ApplyPlayMakerGlobals(packet.C5_PlayMakerGlobals);
 
             // C7 HeroController trimmed carry + CharmUpdate derived fields without resetting health
-            ApplyHeroController(hero, pd, packet.C7_HeroController);
+            ApplyHeroController(hero, pd, packet.C7_HeroController, hurtbox);
 
             // C8 Knight FSMs (Spore Cooldown / Dream Return)
             ApplyKnightFsms(hero, packet.C8_KnightFsms);
@@ -854,6 +855,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         {
             Vector3 pos = hero.transform.position;
             Rigidbody2D? rb = hero.GetComponent<Rigidbody2D>();
+            BoxCollider2D hurtbox = RequireHeroHurtbox(hero);
             return new LeanS0HeroControllerState
             {
                 FacingRight = hero.cState != null && hero.cState.facingRight,
@@ -872,11 +874,24 @@ namespace HollowKnightTAS.Runtime.FullRun
                 JumpedSteps = (int)HcJumpedSteps.GetValue(hero)!,
                 Position = new[] { pos.x, pos.y, pos.z },
                 RbPosition = rb != null ? new[] { rb.position.x, rb.position.y } : null,
-                RbVelocity = rb != null ? new[] { rb.velocity.x, rb.velocity.y } : null
+                RbVelocity = rb != null ? new[] { rb.velocity.x, rb.velocity.y } : null,
+                HurtboxHeight = hurtbox.size.y,
+                HurtboxOffsetY = hurtbox.offset.y
             };
         }
 
-        private static void ApplyHeroController(HeroController hero, PlayerData pd, LeanS0HeroControllerState state)
+        private static BoxCollider2D RequireHeroHurtbox(HeroController hero)
+        {
+            var damageReceivers = hero.GetComponentsInChildren<HeroBox>(includeInactive: true);
+            if (damageReceivers.Length != 1)
+                throw new InvalidOperationException("LeanS0 requires one HeroBox on the persistent hero.");
+            var colliders = damageReceivers[0].GetComponents<BoxCollider2D>();
+            if (colliders.Length != 1)
+                throw new InvalidOperationException("LeanS0 requires one BoxCollider2D on the hero damage receiver.");
+            return colliders[0];
+        }
+
+        private static void ApplyHeroController(HeroController hero, PlayerData pd, LeanS0HeroControllerState state, BoxCollider2D hurtbox)
         {
             if (hero.cState != null)
             {
@@ -902,6 +917,15 @@ namespace HollowKnightTAS.Runtime.FullRun
                     ? new Vector2(state.RbVelocity[0], state.RbVelocity[1])
                     : Vector2.zero;
             }
+            // Normal scene transitions carry the persistent HeroBox's current shape.
+            float height = state.HurtboxHeight!.Value;
+            float offsetY = state.HurtboxOffsetY!.Value;
+            Vector2 size = hurtbox.size;
+            Vector2 offset = hurtbox.offset;
+            if (size.y != height)
+                hurtbox.size = new Vector2(size.x, height);
+            if (offset.y != offsetY)
+                hurtbox.offset = new Vector2(offset.x, offsetY);
             Physics2D.SyncTransforms();
 
             HcExitedSuperDashing.SetValue(hero, state.ExitedSuperDashing);
