@@ -108,6 +108,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         private long replayLength;
         private long bootstrapFrame = -1;
         private long movieFrame;
+        private long lastConsumedWarpFrame = -1;
         private long skippedLoadFrames;
         private LoadingBoundaryProbe? loadingBoundaryProbe;
         private LoadingGameplayOracle? loadingGameplayOracle;
@@ -358,6 +359,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             try
             {
                 this.mouseEnabled = mouseEnabled;
+                lastConsumedWarpFrame = -1;
                 journal = new FullRunFrameJournal(sessionDirectory);
                 bootstrapFrame = expectedFrame;
                 clock.RegisterCompleted(OnNativeCompleted);
@@ -383,6 +385,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 if (replayLength < 1)
                     return Reject("EmptyFullRunMovie");
                 mouseEnabled = movie.Header.MouseEnabled;
+                lastConsumedWarpFrame = -1;
                 replayMovie = movie;
                 bootstrapFrame = expectedFrame;
                 clock.RegisterCompleted(OnNativeCompleted);
@@ -533,6 +536,18 @@ namespace HollowKnightTAS.Runtime.FullRun
                 if (completed != expectedNativeStart)
                     throw new InvalidDataException("Native frame start was not sequential.");
                 var ready = IsMovieFrameReady(out var boundary);
+                if (ready && replayMovie != null)
+                {
+                    AdvanceTimingRunToMovieFrame();
+                    if (replayMovie.Runs[timingRunIndex].Warp is FrameWarp warp && lastConsumedWarpFrame != movieFrame)
+                    {
+                        lastConsumedWarpFrame = movieFrame;
+                        if (boundary == "GameplayInput" && TryTriggerFrameWarp(movieFrame, warp))
+                            ready = IsMovieFrameReady(out boundary);
+                        else if (boundary != "GameplayInput")
+                            Modding.Logger.Log($"[HKTAS] Skipped frame warp at movieFrame={movieFrame} (boundary={boundary}, target={warp.SceneName}).");
+                    }
+                }
                 LoadingAudioLifetimePolicy.CheckFailure();
                 LoadingOnlineIsolationObservation.CheckFailure();
                 if (LoadingSerialSceneProbe.ObserveNativeBoundary(this, movieFrame, completed))
@@ -580,8 +595,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 activeFrameRate = recordingFrameRate;
                 if (replayMovie != null)
                 {
-                    while (timingRunIndex + 1 < replayMovie.Runs.Count && movieFrame >= timingRunStart + replayMovie.Runs[timingRunIndex].RepeatCount)
-                        timingRunStart += replayMovie.Runs[timingRunIndex++].RepeatCount;
+                    AdvanceTimingRunToMovieFrame();
                     activeFrameRate = replayMovie.Runs[timingRunIndex].FramesPerSecond;
                     // Loading/scene seed handshake frames do not consume Movie frames.
                     // This callback runs on the game thread before the native PlayerLoop.
@@ -622,6 +636,61 @@ namespace HollowKnightTAS.Runtime.FullRun
             {
                 Fail("FrameBoundaryFault: " + exception.Message);
             }
+        }
+
+        private void AdvanceTimingRunToMovieFrame()
+        {
+            if (replayMovie == null) return;
+            while (timingRunIndex + 1 < replayMovie.Runs.Count && movieFrame >= timingRunStart + replayMovie.Runs[timingRunIndex].RepeatCount)
+                timingRunStart += replayMovie.Runs[timingRunIndex++].RepeatCount;
+        }
+
+        private bool TryTriggerFrameWarp(long frame, FrameWarp warp)
+        {
+            var gm = GameManager.instance;
+            var hero = HeroController.SilentInstance;
+            if (gm == null || gm.IsInSceneTransition || firstLevelActivationPending
+                || gm.gameState != GameState.PLAYING || gm.IsNonGameplayScene()
+                || hero == null || !hero.gameObject.activeInHierarchy || hero.cState.dead)
+            {
+                Modding.Logger.Log($"[HKTAS] Skipped frame warp at movieFrame={frame}: not in active PLAYING state (target={warp.SceneName}).");
+                return false;
+            }
+            if (FrameWarp.IsDisallowedNonGameplayScene(warp.SceneName)
+                || !UnityEngine.Application.CanStreamedLevelBeLoaded(warp.SceneName))
+            {
+                Modding.Logger.LogWarn($"[HKTAS] Skipped frame warp at movieFrame={frame}: scene '{warp.SceneName}' cannot be loaded.");
+                return false;
+            }
+
+            // Clean up Godhome/Boss state in exact order before transitioning out:
+            // RestoreBindings must run before Reset so bound charms/health/HUD restore cleanly.
+            BossStatueLoadManager.Clear();
+            if (BossSequenceController.IsInSequence)
+            {
+                BossSequenceController.RestoreBindings();
+                BossSequenceController.Reset();
+            }
+            BossSceneController.SetupEvent = null;
+            if (PlayerData.instance != null)
+                PlayerData.instance.bossReturnEntryGate = string.Empty;
+
+            LoadingSerialSceneProbe.ArmWarpGateFallback();
+            var info = new GameManager.SceneLoadInfo
+            {
+                SceneName = warp.SceneName,
+                EntryGateName = warp.EntryGateName ?? string.Empty,
+                HeroLeaveDirection = null,
+                Visualization = GameManager.SceneLoadVisualizations.Default,
+                EntryDelay = 0f,
+                AlwaysUnloadUnusedAssets = true,
+                PreventCameraFadeOut = true,
+                WaitForSceneTransitionCameraFade = false,
+                IsFirstLevelForPlayer = false
+            };
+            Modding.Logger.Log($"[HKTAS] Triggering frame warp at movieFrame={frame} -> scene='{warp.SceneName}' gate='{info.EntryGateName}'.");
+            gm.BeginSceneTransition(info);
+            return true;
         }
 
         private bool IsMovieFrameReady(out string boundary)

@@ -16,6 +16,7 @@ namespace HollowKnightTAS.Companion.Services
             Tick = row.NativeFrame;
             FramesPerSecond = row.FramesPerSecond;
             RngSeed = row.RngSeed;
+            Warp = row.Warp;
             Current = row.Current;
             IsV2 = true;
             Channels = row.Channels;
@@ -61,6 +62,8 @@ namespace HollowKnightTAS.Companion.Services
         public override int GetHashCode() => Tick.GetHashCode();
         public decimal FramesPerSecond { get; } = 50;
         public int? RngSeed { get; }
+        public FrameWarp? Warp { get; }
+        public string WarpDisplay => Warp?.FormatDisplay() ?? "";
         private readonly HashSet<short> customKeys = new();
         // Hero actions outside TasAction; only Movie v2 rows can carry them.
         public static readonly string[] MenuActions = { "QuickMap", "OpenInventory", "PaneLeft", "PaneRight", "Pause" };
@@ -109,9 +112,10 @@ namespace HollowKnightTAS.Companion.Services
 
     public sealed class V2InputGridRow
     {
-        public V2InputGridRow(long nativeFrame, IReadOnlyList<GameInputSample> samples, long currentFrame, decimal framesPerSecond = 50, int? rngSeed = null)
+        public V2InputGridRow(long nativeFrame, IReadOnlyList<GameInputSample> samples, long currentFrame, decimal framesPerSecond = 50, int? rngSeed = null, FrameWarp? warp = null)
         {
             RngSeed = rngSeed;
+            Warp = warp;
             FramesPerSecond = framesPerSecond;
             NativeFrame = nativeFrame;
             Samples = samples;
@@ -119,6 +123,7 @@ namespace HollowKnightTAS.Companion.Services
         }
         public decimal FramesPerSecond { get; }
         public int? RngSeed { get; }
+        public FrameWarp? Warp { get; }
         public long NativeFrame { get; }
         public IReadOnlyList<GameInputSample> Samples { get; }
         public string Current { get; }
@@ -151,7 +156,7 @@ namespace HollowKnightTAS.Companion.Services
             {
                 var runEnd = position + run.RepeatCount;
                 for (var frame = Math.Max(start, position); frame < Math.Min(end, runEnd); frame++)
-                    rows.Add(new V2InputGridRow(frame, run.Samples, currentFrame, run.FramesPerSecond, run.RngSeed));
+                    rows.Add(new V2InputGridRow(frame, run.Samples, currentFrame, run.FramesPerSecond, run.RngSeed, run.Warp));
                 position = runEnd;
                 if (position >= end) break;
             }

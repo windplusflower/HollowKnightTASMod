@@ -87,9 +87,10 @@ namespace HollowKnightTAS.Core.Movie
     {
         private readonly IReadOnlyList<GameInputSample> samples;
 
-        public NativeFrameRun(long repeatCount, IReadOnlyList<GameInputSample> samples, MovieSourceSpan span, decimal framesPerSecond = 50, bool authored = false, int? rngSeed = null)
+        public NativeFrameRun(long repeatCount, IReadOnlyList<GameInputSample> samples, MovieSourceSpan span, decimal framesPerSecond = 50, bool authored = false, int? rngSeed = null, FrameWarp? warp = null)
         {
             RngSeed = rngSeed;
+            Warp = warp;
             FramesPerSecond = framesPerSecond;
             Authored = authored;
             RepeatCount = repeatCount;
@@ -105,6 +106,8 @@ namespace HollowKnightTAS.Core.Movie
         public bool Authored { get; }
         // Applied once before this Movie frame. Seeded runs must have RepeatCount == 1.
         public int? RngSeed { get; }
+        // Triggers a scene transition before this Movie frame. Warped runs must have RepeatCount == 1.
+        public FrameWarp? Warp { get; }
         public long RepeatCount { get; }
         public IReadOnlyList<GameInputSample> Samples => samples;
         public MovieSourceSpan Span { get; }

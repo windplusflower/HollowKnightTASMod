@@ -35,10 +35,12 @@ namespace HollowKnightTAS.Companion.Services
     public sealed class MovieAnyEditorResult
     {
         private readonly IReadOnlyList<MovieDiagnostic> diagnostics;
+        private readonly IReadOnlyList<MovieDiagnostic> warnings;
 
         public MovieAnyEditorResult(int version, MovieDocument? v1Document,
             MovieV2Document? v2Document, string canonicalText, string movieId,
-            long expandedFrames, IEnumerable<MovieDiagnostic> diagnostics)
+            long expandedFrames, IEnumerable<MovieDiagnostic> diagnostics,
+            IEnumerable<MovieDiagnostic>? warnings = null)
         {
             Version = version;
             V1Document = v1Document;
@@ -47,6 +49,9 @@ namespace HollowKnightTAS.Companion.Services
             MovieId = movieId;
             ExpandedFrames = expandedFrames;
             this.diagnostics = Array.AsReadOnly(diagnostics.ToArray());
+            this.warnings = warnings == null
+                ? Array.AsReadOnly(Array.Empty<MovieDiagnostic>())
+                : Array.AsReadOnly(warnings.ToArray());
         }
 
         public int Version { get; }
@@ -56,6 +61,7 @@ namespace HollowKnightTAS.Companion.Services
         public string MovieId { get; }
         public long ExpandedFrames { get; }
         public IReadOnlyList<MovieDiagnostic> Diagnostics => diagnostics;
+        public IReadOnlyList<MovieDiagnostic> Warnings => warnings;
         public bool Success => diagnostics.Count == 0 && (V1Document != null || V2Document != null);
     }
 
@@ -89,7 +95,7 @@ namespace HollowKnightTAS.Companion.Services
                 var codec = new MovieV2Codec();
                 return new MovieAnyEditorResult(2, null, parse.V2Document,
                     codec.WriteCanonical(parse.V2Document), codec.ComputeMovieId(parse.V2Document),
-                    report.ExpandedFrames, Array.Empty<MovieDiagnostic>());
+                    report.ExpandedFrames, Array.Empty<MovieDiagnostic>(), report.Warnings);
             }
             throw new InvalidOperationException("Movie format dispatch returned an unsupported version.");
         }

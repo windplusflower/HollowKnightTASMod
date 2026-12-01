@@ -15,7 +15,7 @@ namespace HollowKnightTAS.Core.Movie
             {
                 if (count == 0) break;
                 var length = Math.Min(count, run.RepeatCount);
-                runs.Add(new NativeFrameRun(length, run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed));
+                runs.Add(new NativeFrameRun(length, run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp));
                 count -= length;
             }
             if (count != 0) throw new ArgumentOutOfRangeException(nameof(count));
@@ -58,7 +58,7 @@ namespace HollowKnightTAS.Core.Movie
         {
             var runs = movie.Runs.Select(run => new NativeFrameRun(run.RepeatCount,
                 run.Samples.Where(s => s.Channel != GameInputChannel.CustomKey || s.Values[1] != 0).ToArray(),
-                run.Span, run.FramesPerSecond, run.Authored, run.RngSeed)).ToArray();
+                run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp)).ToArray();
             return new MovieV2Document(movie.SourceName, CustomKeyInput.WithUsedKeys(movie.Header, Array.Empty<short>(), runs), runs);
         }
     }

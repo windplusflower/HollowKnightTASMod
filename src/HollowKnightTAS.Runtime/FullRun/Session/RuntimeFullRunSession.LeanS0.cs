@@ -645,6 +645,12 @@ namespace HollowKnightTAS.Runtime.FullRun
             expectedNativeStart = c12.NativeFrame;
             timingRunIndex = c12.TimingRunIndex;
             timingRunStart = c12.TimingRunStart;
+            AdvanceTimingRunToMovieFrame();
+            var hasWarpAtRestoredFrame = replayMovie != null && timingRunIndex < replayMovie.Runs.Count
+                && replayMovie.Runs[timingRunIndex].Warp != null;
+            lastConsumedWarpFrame = hasWarpAtRestoredFrame ? movieFrame : -1;
+            if (hasWarpAtRestoredFrame || string.IsNullOrEmpty(packet.C6_TransitionInfo?.EntryGateName))
+                LoadingSerialSceneProbe.ArmWarpGateFallback();
             activeFrameRate = c12.ActiveFrameRate;
             recordingFrameRate = c12.RecordingFrameRate;
             titleReadySeen = c12.TitleReadySeen;

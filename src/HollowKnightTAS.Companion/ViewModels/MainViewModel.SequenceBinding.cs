@@ -19,10 +19,25 @@ public sealed partial class MainViewModel
         return ApplySequenceAsync(new SequenceFile(MovieText, edited), null);
     }
     private string initialSaveCacheRoot = Path.Combine(FrameSaveRoot, "initial-saves");
-    public string SequenceBindingStatus => sequenceInitialSaves == null
-        ? "未绑定初始存档（旧序列）"
-        : "初始存档已绑定：" + string.Join(" / ", Enumerable.Range(1, 4).Select(slot =>
-            $"{slot} 槽" + (sequenceInitialSaves.Hashes.ContainsKey($"user{slot}.dat") ? "有档" : "空槽")));
+    public string SequenceBindingStatus
+    {
+        get
+        {
+            var baseStatus = sequenceInitialSaves == null
+                ? "未绑定初始存档（旧序列）"
+                : "初始存档已绑定：" + string.Join(" / ", Enumerable.Range(1, 4).Select(slot =>
+                    $"{slot} 槽" + (sequenceInitialSaves.Hashes.ContainsKey($"user{slot}.dat") ? "有档" : "空槽")));
+            var warps = CountMovieWarps(MovieText);
+            return warps > 0 ? $"{baseStatus} · 含 {warps} 处帧传送（练习序列）" : baseStatus;
+        }
+    }
+
+    private static int CountMovieWarps(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("\"warp\":", StringComparison.Ordinal)) return 0;
+        var parsed = new MovieAnyCodec().Parse(new StringReader(text), "<status>");
+        return parsed.V2Document == null ? 0 : parsed.V2Document.Runs.Count(run => run.Warp != null);
+    }
 
     private string BaselineCachePath(string id)
     {

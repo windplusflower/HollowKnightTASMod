@@ -97,6 +97,7 @@ namespace HollowKnightTAS.Core.Movie
             decimal pendingFps = 50;
             bool pendingAuthored = false;
             int? pendingRngSeed = null;
+            FrameWarp? pendingWarp = null;
             IReadOnlyList<GameInputSample>? pendingSamples = null;
             foreach (var run in movie.Runs)
             {
@@ -106,25 +107,26 @@ namespace HollowKnightTAS.Core.Movie
                 if (run.RepeatCount > MovieProtocolV2.MaximumExpandedFrames - expandedFrames)
                     throw new InvalidDataException("Expanded native-frame limit exceeded.");
                 expandedFrames += run.RepeatCount;
-                if (pendingSamples != null && !pendingRngSeed.HasValue && !run.RngSeed.HasValue && pendingFps == run.FramesPerSecond && pendingAuthored == run.Authored && SameSamples(pendingSamples, run.Samples))
+                if (pendingSamples != null && !pendingRngSeed.HasValue && !run.RngSeed.HasValue && pendingWarp == null && run.Warp == null && pendingFps == run.FramesPerSecond && pendingAuthored == run.Authored && SameSamples(pendingSamples, run.Samples))
                 {
                     pendingCount += run.RepeatCount;
                     continue;
                 }
                 if (pendingSamples != null)
                 {
-                    AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed);
+                    AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp);
                     EnsureSourceBudget(builder);
                 }
                 pendingCount = run.RepeatCount;
                 pendingFps = run.FramesPerSecond;
                 pendingAuthored = run.Authored;
                 pendingRngSeed = run.RngSeed;
+                pendingWarp = run.Warp;
                 pendingSamples = run.Samples;
             }
             if (pendingSamples != null)
             {
-                AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed);
+                AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp);
                 EnsureSourceBudget(builder);
             }
             var canonical = builder.ToString();
@@ -205,10 +207,13 @@ namespace HollowKnightTAS.Core.Movie
 
         private static NativeFrameRun ReadRun(JsonValue json, string sourceName, int lineNumber)
         {
-            var fields = ObjectFields(json, "repeatCount", "samples", "fps?", "fpsDenominator?", "authored?", "rngSeed?");
+            var fields = ObjectFields(json, "repeatCount", "samples", "fps?", "fpsDenominator?", "authored?", "rngSeed?", "warp?");
             var count = Integer(fields, "repeatCount", 1, MovieProtocolV2.MaximumExpandedFrames);
             if (fields.ContainsKey("rngSeed") && count != 1)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, json.Column, "An RNG seed requires repeatCount = 1.");
+            var warp = ReadWarp(fields);
+            if (warp != null && count != 1)
+                throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, json.Column, "A frame warp requires repeatCount = 1.");
             var array = Field(fields, "samples");
             if (array.Kind != JsonKind.Array || array.Items == null)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, array.Column, "Samples must be an array.");
@@ -221,7 +226,22 @@ namespace HollowKnightTAS.Core.Movie
             return new NativeFrameRun(count, samples, new MovieSourceSpan(sourceName, lineNumber, 1, json.Length),
                 ReadFrameRate(fields),
                 fields.ContainsKey("authored") && Boolean(fields, "authored"),
-                fields.ContainsKey("rngSeed") ? (int?)Integer(fields, "rngSeed", int.MinValue, int.MaxValue) : null);
+                fields.ContainsKey("rngSeed") ? (int?)Integer(fields, "rngSeed", int.MinValue, int.MaxValue) : null,
+                warp);
+        }
+
+        private static FrameWarp? ReadWarp(Dictionary<string, JsonValue> fields)
+        {
+            if (!fields.TryGetValue("warp", out var warpValue) || warpValue.Kind == JsonKind.Null)
+                return null;
+            var warpFields = ObjectFields(warpValue, "scene", "entryGate?");
+            var scene = String(warpFields, "scene");
+            string? entryGate = null;
+            if (warpFields.TryGetValue("entryGate", out var gateValue) && gateValue.Kind != JsonKind.Null)
+                entryGate = String(warpFields, "entryGate");
+            if (!FrameWarp.TryCreate(scene, entryGate, out var warp, out var error) || warp == null)
+                throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, warpValue.Column, error);
+            return warp;
         }
 
         private static decimal ReadFrameRate(Dictionary<string, JsonValue> fields)
@@ -363,6 +383,13 @@ namespace HollowKnightTAS.Core.Movie
                 throw new InvalidDataException("Invalid native-frame run count.");
             if (run.RngSeed.HasValue && run.RepeatCount != 1)
                 throw new InvalidDataException("An RNG seed requires repeatCount = 1.");
+            if (run.Warp != null)
+            {
+                if (run.RepeatCount != 1)
+                    throw new InvalidDataException("A frame warp requires repeatCount = 1.");
+                if (!FrameWarp.TryCreate(run.Warp.SceneName, run.Warp.EntryGateName, out _, out var warpError))
+                    throw new InvalidDataException(warpError);
+            }
             if (!MovieFrameRate.IsValid(run.FramesPerSecond))
                 throw new InvalidDataException("Frame rate must be between 1 and 1000 FPS.");
             if (run.Samples.Count > MovieProtocolV2.MaximumSamplesPerFrame)
@@ -393,7 +420,7 @@ namespace HollowKnightTAS.Core.Movie
                 throw new InvalidDataException("Canonical v2 movie exceeds the source byte limit.");
         }
 
-        private static void AppendRun(StringBuilder builder, long count, IReadOnlyList<GameInputSample> samples, decimal fps, bool authored, int? rngSeed)
+        private static void AppendRun(StringBuilder builder, long count, IReadOnlyList<GameInputSample> samples, decimal fps, bool authored, int? rngSeed, FrameWarp? warp)
         {
             var start = builder.Length;
             builder.Append("{\"repeatCount\":").Append(count.ToString(CultureInfo.InvariantCulture));
@@ -402,6 +429,17 @@ namespace HollowKnightTAS.Core.Movie
             if (denominator != 1) builder.Append(",\"fpsDenominator\":").Append(denominator.ToString(CultureInfo.InvariantCulture));
             if (authored) builder.Append(",\"authored\":true");
             if (rngSeed.HasValue) builder.Append(",\"rngSeed\":").Append(rngSeed.Value.ToString(CultureInfo.InvariantCulture));
+            if (warp != null)
+            {
+                builder.Append(",\"warp\":{\"scene\":");
+                AppendString(builder, warp.SceneName);
+                if (!string.IsNullOrEmpty(warp.EntryGateName))
+                {
+                    builder.Append(",\"entryGate\":");
+                    AppendString(builder, warp.EntryGateName!);
+                }
+                builder.Append('}');
+            }
             builder.Append(",\"samples\":[");
             for (var index = 0; index < samples.Count; index++)
             {

@@ -3573,7 +3573,7 @@ namespace HollowKnightTAS.Companion.Automation
                     break;
                 case AutomationCommandIds.StudioEditInputs:
                     if (arguments["operation"] is not ("paint" or "set_runs" or "insert_frames" or "delete_frames"
-                        or "append_blank_frames" or "set_fps" or "set_rng_seed" or "undo" or "redo"))
+                        or "append_blank_frames" or "set_fps" or "set_rng_seed" or "set_warp" or "undo" or "redo"))
                         return "operation is invalid.";
                     if (arguments.TryGetValue("startFrame", out var editStart)
                         && !TryInt64(editStart, 0, MovieProtocolV2.MaximumExpandedFrames, out _))
@@ -3593,6 +3593,10 @@ namespace HollowKnightTAS.Companion.Automation
                         return "runs is invalid.";
                     if (arguments.TryGetValue("fps", out var editFps) && !MovieFrameRate.TryParse(editFps, out _))
                         return "fps is invalid.";
+                    if (arguments.TryGetValue("warpScene", out var editWarpScene) && editWarpScene.Length > FrameWarp.MaxIdentifierLength)
+                        return "warpScene is too long.";
+                    if (arguments.TryGetValue("warpGate", out var editWarpGate) && editWarpGate.Length > FrameWarp.MaxIdentifierLength)
+                        return "warpGate is too long.";
                     break;
                 case AutomationCommandIds.StudioGetMovie:
                     if (arguments.TryGetValue("startFrame", out var movieStart)

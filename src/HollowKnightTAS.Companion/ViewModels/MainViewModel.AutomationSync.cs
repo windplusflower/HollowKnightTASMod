@@ -785,11 +785,25 @@ namespace HollowKnightTAS.Companion.ViewModels
                                 int? rngSeed = item.TryGetProperty("rngSeed", out var seedEl) && seedEl.ValueKind == JsonValueKind.Number
                                     ? seedEl.GetInt32()
                                     : null;
+                                FrameWarp? warp = null;
+                                if (item.TryGetProperty("warp", out var warpEl) && warpEl.ValueKind != JsonValueKind.Null)
+                                {
+                                    if (warpEl.ValueKind != JsonValueKind.Object)
+                                        throw new InvalidOperationException("warp 必须是包含 scene 的对象。");
+                                    var scene = warpEl.TryGetProperty("scene", out var scEl) && scEl.ValueKind == JsonValueKind.String
+                                        ? scEl.GetString() : null;
+                                    var gate = warpEl.TryGetProperty("entryGate", out var gtEl) && gtEl.ValueKind == JsonValueKind.String
+                                        ? gtEl.GetString() : null;
+                                    if (!FrameWarp.TryCreate(scene, gate, out warp, out var warpError))
+                                        throw new InvalidOperationException(warpError);
+                                    if (frames != 1)
+                                        throw new InvalidOperationException("包含 warp 的 run 必须设置 frames = 1。");
+                                }
                                 var actionNames = item.TryGetProperty("actions", out var actionsEl) && actionsEl.ValueKind == JsonValueKind.Array
                                     ? actionsEl.EnumerateArray().Select(a => a.GetString()!).ToArray()
                                     : Array.Empty<string>();
                                 var samples = BuildSamplesForActions(actionNames);
-                                newRuns.Add(new NativeFrameRun(frames, samples, new MovieSourceSpan("<mcp-edit>", 1, 1, 1), fps, true, rngSeed));
+                                newRuns.Add(new NativeFrameRun(frames, samples, new MovieSourceSpan("<mcp-edit>", 1, 1, 1), fps, true, rngSeed, warp));
                                 spanFrames += frames;
                             }
 
@@ -867,6 +881,16 @@ namespace HollowKnightTAS.Companion.ViewModels
                         var start = long.Parse(command.Arguments["startFrame"], CultureInfo.InvariantCulture);
                         var seed = command.Arguments.TryGetValue("rngSeed", out var seedText) ? seedText : string.Empty;
                         if (!TrySetGridRngSeed(start, seed, withinGridOperation: true))
+                            throw new InvalidOperationException(GridStatus);
+                        break;
+                    }
+
+                    case "set_warp":
+                    {
+                        var start = long.Parse(command.Arguments["startFrame"], CultureInfo.InvariantCulture);
+                        var warpScene = command.Arguments.TryGetValue("warpScene", out var sceneText) ? sceneText : string.Empty;
+                        var warpGate = command.Arguments.TryGetValue("warpGate", out var gateText) ? gateText : null;
+                        if (!TrySetGridWarp(start, warpScene, warpGate, withinGridOperation: true))
                             throw new InvalidOperationException(GridStatus);
                         break;
                     }

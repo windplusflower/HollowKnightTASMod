@@ -38,6 +38,30 @@ namespace HollowKnightTAS.Companion.ViewModels
             }
             catch (Exception ex) { GridStatus = ex.Message; return false; }
         }
+
+        public bool TrySetGridWarp(long frame, string? sceneName, string? entryGateName)
+            => TrySetGridWarp(frame, sceneName, entryGateName, withinGridOperation: false);
+
+        internal bool TrySetGridWarp(long frame, string? sceneName, string? entryGateName, bool withinGridOperation)
+        {
+            try
+            {
+                FrameWarp? warp = null;
+                if (!string.IsNullOrWhiteSpace(sceneName))
+                {
+                    if (!FrameWarp.TryCreate(sceneName, entryGateName, out warp, out var error))
+                        throw new InvalidOperationException(error);
+                }
+                var movie = GridAny().V2Document ?? throw new InvalidOperationException("帧传送仅支持 Movie v2。");
+                var candidate = MovieV2RangeEditor.SetWarp(movie, frame, warp);
+                if (new MovieV2Codec().WriteCanonical(candidate) == MovieText) return true;
+                GridStart = frame.ToString(CultureInfo.InvariantCulture);
+                GridCount = "1";
+                EditGridDocument(candidate, withinGridOperation);
+                return true;
+            }
+            catch (Exception ex) { GridStatus = ex.Message; return false; }
+        }
         private long recordingGridNativeFrame = -1;
         public string DefaultFrameRate
         {

@@ -2364,6 +2364,72 @@
   "Zh": "RNG 种子仅支持 Movie v2。",
   "En": "RNG seeds require a Movie v2 sequence."
 },
+{
+  "Key": "warpColumn",
+  "Source": "传送 (Warp)",
+  "Zh": "传送 (Warp)",
+  "En": "Warp"
+},
+{
+  "Key": "warpMenu",
+  "Source": "设置当前帧传送 (Warp)…",
+  "Zh": "设置当前帧传送 (Warp)…",
+  "En": "Set frame warp…"
+},
+{
+  "Key": "warpDialogTitle",
+  "Source": "设置当前帧传送 (Warp)",
+  "Zh": "设置当前帧传送 (Warp)",
+  "En": "Set frame warp"
+},
+{
+  "Key": "warpHint",
+  "Source": "在此帧开始前走 S0 切场景传送到指定房间。房间名留空并点确定可清除传送。",
+  "Zh": "在此帧开始前走 S0 切场景传送到指定房间。房间名留空并点确定可清除传送。",
+  "En": "Warp to a target room via S0 transition before this frame. Leave scene blank and confirm to clear."
+},
+{
+  "Key": "warpSearchLabel",
+  "Source": "搜索常用房间：",
+  "Zh": "搜索常用房间：",
+  "En": "Search common rooms:"
+},
+{
+  "Key": "warpSceneLabel",
+  "Source": "目标房间名 (SceneName)：",
+  "Zh": "目标房间名 (SceneName)：",
+  "En": "Target scene (SceneName):"
+},
+{
+  "Key": "warpGateLabel",
+  "Source": "入口门名 (EntryGateName，可选)：",
+  "Zh": "入口门名 (EntryGateName，可选)：",
+  "En": "Entry gate (EntryGateName, optional):"
+},
+{
+  "Key": "warpGateHint",
+  "Source": "入口门留空时将自动落到目标房间的第一个有效入口门。",
+  "Zh": "入口门留空时将自动落到目标房间的第一个有效入口门。",
+  "En": "If blank, automatically enters through the target room's first valid TransitionPoint."
+},
+{
+  "Key": "warpCommonGates",
+  "Source": "常用门：",
+  "Zh": "常用门：",
+  "En": "Common gates:"
+},
+{
+  "Key": "warpClear",
+  "Source": "清除传送",
+  "Zh": "清除传送",
+  "En": "Clear warp"
+},
+{
+  "Key": "warpV2",
+  "Source": "帧传送仅支持 Movie v2。",
+  "Zh": "帧传送仅支持 Movie v2。",
+  "En": "Frame warp requires a Movie v2 sequence."
+},
   {
     "Key": "信息显示",
     "Source": "信息显示",

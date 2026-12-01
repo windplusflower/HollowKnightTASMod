@@ -511,6 +511,7 @@ namespace HollowKnightTAS.Companion.ViewModels
             {
                 if (movieText == value) return;
                 Set(ref movieText, value);
+                OnPropertyChanged(nameof(SequenceBindingStatus));
                 if (gridSource != value && !IsRestorePresentationFrozen)
                 {
                     InputRows = new VirtualInputRows();
@@ -1117,10 +1118,15 @@ namespace HollowKnightTAS.Companion.ViewModels
                 + result.MovieId
                 + " · expandedTicks="
                 + result.ExpandedFrames.ToString(
-                    CultureInfo.InvariantCulture);
+                    CultureInfo.InvariantCulture)
+                + (result.Warnings.Count > 0
+                    ? Environment.NewLine + string.Join(Environment.NewLine, result.Warnings.Select(w => w.ToString()))
+                    : string.Empty);
             Status = applyFormat
                 ? "Movie formatted canonically."
-                : "Movie is valid.";
+                : result.Warnings.Count > 0
+                    ? "Movie is valid (contains warnings)."
+                    : "Movie is valid.";
         }
 
         private async Task UploadMovieAsync()

@@ -180,6 +180,34 @@ public sealed class StudioAutomationSyncTests
         Assert.IsTrue(del.Success, del.Detail);
         Assert.AreEqual("10", del.Data["totalFrames"]);
 
+        var setWarp = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_warp",
+            ["startFrame"] = "7",
+            ["warpScene"] = "GG_Workshop",
+            ["warpGate"] = "left1"
+        });
+        Assert.IsTrue(setWarp.Success, setWarp.Detail);
+        Assert.AreEqual("GG_Workshop (left1)", h.Vm.InputRows[7].WarpDisplay);
+
+        var clearWarp = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_warp",
+            ["startFrame"] = "7",
+            ["warpScene"] = ""
+        });
+        Assert.IsTrue(clearWarp.Success, clearWarp.Detail);
+        Assert.IsNull(h.Vm.InputRows[7].Warp);
+
+        var setRunsWarp = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_runs",
+            ["startFrame"] = "7",
+            ["runs"] = "[{\"frames\":1,\"actions\":[\"Right\"],\"warp\":{\"scene\":\"Town\",\"entryGate\":\"left1\"}}]"
+        });
+        Assert.IsTrue(setRunsWarp.Success, setRunsWarp.Detail);
+        Assert.AreEqual("Town (left1)", h.Vm.InputRows[7].WarpDisplay);
+
         var movie = await h.RunCustom(AutomationCommandIds.StudioGetMovie, AutomationScope.MovieRead, new Dictionary<string, string>
         {
             ["startFrame"] = "0",

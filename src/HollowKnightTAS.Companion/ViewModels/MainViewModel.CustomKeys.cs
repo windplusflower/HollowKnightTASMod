@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
             GridStart = "0"; GridCount = "1";
             var runs = movie.Runs.Select(r => new NativeFrameRun(r.RepeatCount,
                 r.Samples.Where(s => s.Channel != GameInputChannel.CustomKey || s.Values[0] != SelectedCustomKey).ToArray(),
-                r.Span, r.FramesPerSecond, true, r.RngSeed));
+                r.Span, r.FramesPerSecond, true, r.RngSeed, r.Warp));
             EditGridDocument(new MovieV2Document(movie.SourceName, movie.Header.WithCustomKeys(movie.Header.CustomKeys.Where(k => k != SelectedCustomKey)), runs));
             draftRequiresRestart = true;
         }

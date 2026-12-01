@@ -168,6 +168,8 @@ namespace HollowKnightTAS.AgentBridge.Tests
                 Assert.IsTrue(McpStdioServer.ValidateArguments(edit, validEdit.RootElement, out var editErr), editErr);
             using (var validRuns = JsonDocument.Parse("{\"operation\":\"set_runs\",\"startFrame\":0,\"runs\":\"[{\\\"frames\\\":5,\\\"actions\\\":[\\\"Right\\\"]}]\"}"))
                 Assert.IsTrue(McpStdioServer.ValidateArguments(edit, validRuns.RootElement, out var runsErr), runsErr);
+            using (var validWarp = JsonDocument.Parse("{\"operation\":\"set_warp\",\"startFrame\":4,\"warpScene\":\"GG_Radiance\",\"warpGate\":\"door_dreamReturn\"}"))
+                Assert.IsTrue(McpStdioServer.ValidateArguments(edit, validWarp.RootElement, out var warpErr), warpErr);
             AssertRejects(edit, "{\"startFrame\":0}");
 
             Assert.IsTrue(McpCatalog.TryGetTool("hktas_step", out var step));

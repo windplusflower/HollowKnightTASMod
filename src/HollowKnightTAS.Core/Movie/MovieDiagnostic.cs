@@ -80,5 +80,6 @@ namespace HollowKnightTAS.Core.Movie
         public const string UnknownSemanticPath = "HKTAS215";
         public const string ManifestMismatch = "HKTAS220";
         public const string BaselineMismatch = "HKTAS221";
+        public const string FrameWarpPresent = "HKTAS230";
     }
 }

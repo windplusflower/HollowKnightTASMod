@@ -222,6 +222,13 @@ namespace HollowKnightTAS.Companion
                 e.Handled = true;
                 return;
             }
+            if (cell.Column.SortMemberPath == "Warp" && e.ClickCount == 2 && row.IsV2)
+            {
+                InputGrid.SelectedItem = row;
+                new WarpWindow(vm, row.Tick, row.Warp) { Owner = this }.ShowDialog();
+                e.Handled = true;
+                return;
+            }
             if (cell.Column.SortMemberPath == "Axes" && e.ClickCount == 2)
             {
                 InputGrid.SelectedItem = row;
@@ -383,6 +390,9 @@ namespace HollowKnightTAS.Companion
             var rng = new MenuItem { Header = UiText.T("修改当前帧 RNG 种子…"), IsEnabled = row.IsV2 };
             rng.Click += (_, _) => new RngSeedWindow(vm, row.Tick, row.RngSeed) { Owner = this }.ShowDialog();
             menu.Items.Add(rng);
+            var warp = new MenuItem { Header = UiText.T("设置当前帧传送 (Warp)…"), IsEnabled = row.IsV2 };
+            warp.Click += (_, _) => new WarpWindow(vm, row.Tick, row.Warp) { Owner = this }.ShowDialog();
+            menu.Items.Add(warp);
             menu.PlacementTarget = InputGrid; menu.IsOpen = true;
             e.Handled = true;
         }

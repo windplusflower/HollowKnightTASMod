@@ -27,13 +27,19 @@ namespace HollowKnightTAS.Core.Movie
     public sealed class MovieV2ValidationReport
     {
         private readonly IReadOnlyList<MovieDiagnostic> diagnostics;
-        internal MovieV2ValidationReport(long expandedFrames, IEnumerable<MovieDiagnostic> diagnostics)
+        private readonly IReadOnlyList<MovieDiagnostic> warnings;
+        internal MovieV2ValidationReport(long expandedFrames, IEnumerable<MovieDiagnostic> diagnostics,
+            IEnumerable<MovieDiagnostic>? warnings = null)
         {
             ExpandedFrames = expandedFrames;
             this.diagnostics = Array.AsReadOnly(new List<MovieDiagnostic>(diagnostics).ToArray());
+            this.warnings = warnings == null
+                ? Array.AsReadOnly(Array.Empty<MovieDiagnostic>())
+                : Array.AsReadOnly(new List<MovieDiagnostic>(warnings).ToArray());
         }
         public long ExpandedFrames { get; }
         public IReadOnlyList<MovieDiagnostic> Diagnostics => diagnostics;
+        public IReadOnlyList<MovieDiagnostic> Warnings => warnings;
         public bool Success => diagnostics.Count == 0;
     }
 
@@ -44,11 +50,14 @@ namespace HollowKnightTAS.Core.Movie
             if (movie == null) throw new ArgumentNullException(nameof(movie));
             if (context == null) throw new ArgumentNullException(nameof(context));
             var diagnostics = new List<MovieDiagnostic>();
+            var warnings = new List<MovieDiagnostic>();
             var headerSpan = new MovieSourceSpan(movie.SourceName, 1, 1, 1);
             if (!string.Equals(movie.Header.ActionSchemaId, MovieProtocolV2.ActionSchemaId, StringComparison.Ordinal))
                 Add(diagnostics, MovieDiagnosticCodes.UnknownAction, headerSpan, "Unsupported v2 action schema.");
 
             long frames = 0;
+            int warpCount = 0;
+            MovieSourceSpan? firstWarpSpan = null;
             foreach (var run in movie.Runs)
             {
                 var span = run.Span;
@@ -60,6 +69,12 @@ namespace HollowKnightTAS.Core.Movie
                     frames = context.MaxExpandedFrames;
                 }
                 else frames += run.RepeatCount;
+
+                if (run.Warp != null)
+                {
+                    warpCount++;
+                    firstWarpSpan ??= span;
+                }
 
                 if (run.Samples.Count > context.MaxSamplesPerFrame)
                     Add(diagnostics, MovieDiagnosticCodes.InvalidCommand, span, "Too many samples in a native frame.");
@@ -91,6 +106,15 @@ namespace HollowKnightTAS.Core.Movie
                 }
             }
 
+            if (warpCount > 0)
+            {
+                warnings.Add(new MovieDiagnostic(
+                    MovieDiagnosticCodes.FrameWarpPresent,
+                    firstWarpSpan ?? headerSpan,
+                    $"Sequence contains {warpCount} frame warp(s) (practice/segmented TAS).",
+                    "Remove frame warps if creating a pure unwarped full-run."));
+            }
+
             if (diagnostics.Count == 0)
             {
                 try
@@ -103,7 +127,7 @@ namespace HollowKnightTAS.Core.Movie
                     Add(diagnostics, MovieDiagnosticCodes.InvalidCommand, headerSpan, error.Message);
                 }
             }
-            return new MovieV2ValidationReport(frames, diagnostics);
+            return new MovieV2ValidationReport(frames, diagnostics, warnings);
         }
 
         private static void Add(ICollection<MovieDiagnostic> diagnostics, string code, MovieSourceSpan span, string message)

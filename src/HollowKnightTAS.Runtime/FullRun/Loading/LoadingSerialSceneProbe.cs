@@ -28,11 +28,14 @@ namespace HollowKnightTAS.Runtime.FullRun
             ?? throw new MissingFieldException("SceneLoad.runner");
         private static readonly MethodInfo SceneLoadBeginRoutineMethod = typeof(SceneLoad).GetMethod("BeginRoutine", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException("SceneLoad.BeginRoutine");
+        private static readonly MethodInfo HeroFinishedEnteringSceneMethod = typeof(HeroController).GetMethod("FinishedEnteringScene", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException("HeroController.FinishedEnteringScene");
         private readonly Hook beginHook;
         private readonly Hook loadBeginHook;
         private readonly Hook unloadHook;
         private readonly Hook transitionHook;
         private readonly Hook lightingHook;
+        private readonly Hook enterHeroHook;
         private readonly Hook activeSceneChangedHook;
         private readonly Hook sceneLoadedHook;
         private readonly Hook sceneUnloadedHook;
@@ -50,6 +53,8 @@ namespace HollowKnightTAS.Runtime.FullRun
         private bool sourceUnloaded;
         private bool awaitingBoundary;
         private bool observedBoundary;
+        private bool warpGateFallbackArmed;
+        private bool warpFallbackToDreamGate;
         private CanonicalBoundaryMutationScope? protectedClockCanonScope;
         private bool protectedSourceCharmDerivationConsumed;
         private bool protectedSourceGeoDerivationConsumed;
@@ -110,6 +115,9 @@ namespace HollowKnightTAS.Runtime.FullRun
             var sceneStart = typeof(global::SceneManager).GetMethod("Start", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new MissingMethodException("SceneManager.Start");
             lightingHook = new Hook(sceneStart, (Action<Action<global::SceneManager>, global::SceneManager>)SceneStart);
+            var enterHero = typeof(GameManager).GetMethod("EnterHero", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new MissingMethodException("GameManager.EnterHero");
+            enterHeroHook = new Hook(enterHero, (Action<Action<GameManager, bool>, GameManager, bool>)OnEnterHero);
             eventFilter = new SerialSceneEventFilter<Scene>(IsStagingScene, static scene => scene.name);
             var internalActiveSceneChanged = typeof(USceneManager).GetMethod(
                 "Internal_ActiveSceneChanged",
@@ -269,6 +277,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 checkpointBossBindings = null;
                 serialBeginRoutine = null;
                 serialBeginCoroutine = null;
+                warpGateFallbackArmed = false;
+                warpFallbackToDreamGate = false;
             }
         }
 
@@ -722,6 +732,81 @@ namespace HollowKnightTAS.Runtime.FullRun
             eventFilter.HandleSceneUnloaded(scene, s => original(s));
         }
 
+        internal static void ArmWarpGateFallback()
+        {
+            if (instance != null) instance.warpGateFallbackArmed = true;
+        }
+
+        private void OnEnterHero(Action<GameManager, bool> original, GameManager self, bool additiveGateSearch)
+        {
+            if (warpFallbackToDreamGate)
+            {
+                warpFallbackToDreamGate = false;
+                warpGateFallbackArmed = false;
+                var hero = HeroController.instance;
+                if (hero != null)
+                {
+                    float width = self.tilemap != null ? self.tilemap.width : self.sceneWidth;
+                    float height = self.tilemap != null ? self.tilemap.height : self.sceneHeight;
+                    hero.transform.SetPosition2D(width / 2f, height / 2f);
+                    hero.EnterSceneDreamGate();
+                    HeroFinishedEnteringSceneMethod.Invoke(hero, new object[] { true, false });
+                }
+                else
+                {
+                    self.FinishedEnteringScene();
+                }
+                self.FadeSceneIn();
+                return;
+            }
+            original(self, additiveGateSearch);
+        }
+
+        private void ResolveAndApplyWarpEntryGate(Scene scene, GameManager manager)
+        {
+            var requestedGate = manager.entryGateName;
+            var validGates = new List<TransitionPoint>();
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root == null) continue;
+                foreach (var tp in root.GetComponentsInChildren<TransitionPoint>(includeInactive: false))
+                {
+                    if (tp != null && tp.gameObject.activeInHierarchy
+                        && tp.GetGatePosition() != GlobalEnums.GatePosition.unknown)
+                        validGates.Add(tp);
+                }
+            }
+            validGates.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+
+            if (!string.IsNullOrEmpty(requestedGate)
+                && validGates.Any(tp => string.Equals(tp.name, requestedGate, StringComparison.Ordinal)))
+            {
+                if (string.Equals(requestedGate, "door_dreamReturn", StringComparison.Ordinal) && PlayerData.instance != null)
+                    PlayerData.instance.bossReturnEntryGate = string.Empty;
+                warpFallbackToDreamGate = false;
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(requestedGate))
+                Modding.Logger.LogWarn($"[HKTAS] Warp target gate '{requestedGate}' not found in scene '{scene.name}'; falling back.");
+
+            if (validGates.Count > 0)
+            {
+                var resolved = validGates[0].name;
+                manager.entryGateName = resolved;
+                if (checkpointLoadInfo != null) checkpointLoadInfo.EntryGateName = resolved;
+                if (string.Equals(resolved, "door_dreamReturn", StringComparison.Ordinal) && PlayerData.instance != null)
+                    PlayerData.instance.bossReturnEntryGate = string.Empty;
+                warpFallbackToDreamGate = false;
+                Modding.Logger.Log($"[HKTAS] Warp resolved entry gate '{resolved}' in scene '{scene.name}'.");
+                return;
+            }
+
+            manager.entryGateName = string.Empty;
+            warpFallbackToDreamGate = true;
+            Modding.Logger.LogWarn($"[HKTAS] Warp target scene '{scene.name}' has no valid TransitionPoint; falling back to DreamGate spawn.");
+        }
+
         private void SelectAndRefreshTargetScene(Scene scene)
         {
             // Select the target and refresh its dimensions before Start builds
@@ -735,6 +820,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             var manager = GameManager.UnsafeInstance;
             if (manager == null) throw Fail("Serial target has no GameManager.");
             manager.RefreshTilemapInfo(scene.name);
+            if (warpGateFallbackArmed)
+                ResolveAndApplyWarpEntryGate(scene, manager);
             RenderState("after-early-select");
         }
 
@@ -829,6 +916,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             sceneUnloadedHook.Dispose();
             sceneLoadedHook.Dispose();
             activeSceneChangedHook.Dispose();
+            enterHeroHook.Dispose();
             lightingHook.Dispose();
             transitionHook.Dispose();
             loadBeginHook.Dispose();
@@ -844,6 +932,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             checkpointBossBindings = null;
             serialBeginRoutine = null;
             serialBeginCoroutine = null;
+            warpGateFallbackArmed = false;
+            warpFallbackToDreamGate = false;
             source = default;
             sourceName = "";
             staging = default;
