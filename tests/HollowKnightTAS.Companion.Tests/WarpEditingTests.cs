@@ -70,12 +70,35 @@ namespace HollowKnightTAS.Companion.Tests
         }
 
         [TestMethod]
-        public void RoomCatalogSearchMatchesSceneDisplayNameAndArea()
+        public void RoomCatalogLoadsAllGameplayRoomsAndRealGates()
         {
+            Assert.IsTrue(HollowKnightRoomCatalog.Entries.Count >= 450);
+            Assert.IsTrue(HollowKnightRoomCatalog.Entries.All(e => e.Gates.Count > 0));
+            Assert.IsTrue(HollowKnightRoomCatalog.Areas.Count >= 30);
+
+            var town = HollowKnightRoomCatalog.FindByScene("town");
+            Assert.IsNotNull(town);
+            var sly = town.Gates.SingleOrDefault(g => g.Name == "door_sly");
+            Assert.IsNotNull(sly);
+            Assert.IsTrue(sly.DisplayText.Contains("Room_shop", StringComparison.Ordinal));
+
+            var crossroads21 = HollowKnightRoomCatalog.FindByScene("Crossroads_21");
+            Assert.IsNotNull(crossroads21);
+            Assert.IsFalse(crossroads21.Gates.Any(g => g.Name == "top2"));
+
+            Assert.IsNotNull(HollowKnightRoomCatalog.FindByScene("Fungus2_15"));
+            Assert.IsNotNull(HollowKnightRoomCatalog.FindByScene("Ruins2_03"));
+            Assert.IsNotNull(HollowKnightRoomCatalog.FindByScene("Fungus3_23"));
+
+            var radiance = HollowKnightRoomCatalog.FindByScene("GG_Radiance");
+            Assert.IsNotNull(radiance);
+            Assert.IsTrue(radiance.Gates.Any(g => g.Name == "door_dreamEnter"));
+
             Assert.IsTrue(HollowKnightRoomCatalog.Search(null).Count == HollowKnightRoomCatalog.Entries.Count);
             Assert.IsTrue(HollowKnightRoomCatalog.Search("GG_Radiance").Any(e => e.SceneName == "GG_Radiance"));
             Assert.IsTrue(HollowKnightRoomCatalog.Search("德特茅斯").Any(e => e.SceneName == "Town"));
-            Assert.IsTrue(HollowKnightRoomCatalog.Search("愚人斗兽场").Any(e => e.SceneName == "Room_Colosseum_Gold"));
+            Assert.IsTrue(HollowKnightRoomCatalog.Search("door_sly").Any(e => e.SceneName == "Town"));
+            Assert.IsTrue(HollowKnightRoomCatalog.Search("Room_Colosseum_Gold", "愚人斗兽场").Any(e => e.SceneName == "Room_Colosseum_Gold"));
         }
     }
 }

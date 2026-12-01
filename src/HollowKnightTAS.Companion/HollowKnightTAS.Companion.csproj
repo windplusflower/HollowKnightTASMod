@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Services/UiText.json" LogicalName="HollowKnightTAS.Companion.UiText.json" />
+    <EmbeddedResource Include="Services/HollowKnightRooms.json" LogicalName="HollowKnightTAS.Companion.HollowKnightRooms.json" />
     <ProjectReference Include="..\HollowKnightTAS.Core\HollowKnightTAS.Core.csproj" />
   </ItemGroup>
 

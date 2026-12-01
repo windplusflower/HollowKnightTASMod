@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using HollowKnightTAS.Companion.Services;
@@ -8,10 +11,22 @@ namespace HollowKnightTAS.Companion
 {
     public sealed class WarpWindow : Window
     {
+        private sealed class GateChoice
+        {
+            public GateChoice(string gateName, string label)
+            {
+                GateName = gateName;
+                Label = label;
+            }
+
+            public string GateName { get; }
+            public string Label { get; }
+        }
+
         public WarpWindow(MainViewModel vm, long frame, FrameWarp? warp)
         {
             Title = UiText.T("设置当前帧传送 (Warp)") + " · " + frame;
-            Width = 560;
+            Width = 620;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -24,18 +39,52 @@ namespace HollowKnightTAS.Companion
                 Margin = new Thickness(0, 0, 0, 8)
             });
 
-            panel.Children.Add(new TextBlock { Text = UiText.T("搜索常用房间："), Margin = new Thickness(0, 0, 0, 4) });
-            var searchInput = new TextBox { Margin = new Thickness(0, 0, 0, 6) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = UiText.T("按区域筛选或搜索全部房间（支持房间名 / 中文名 / 门名）："),
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            var filterGrid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var allAreasLabel = UiText.T("全部区域");
+            var areaItems = new List<string> { allAreasLabel };
+            areaItems.AddRange(HollowKnightRoomCatalog.Areas);
+            var areaCombo = new ComboBox
+            {
+                ItemsSource = areaItems,
+                SelectedIndex = 0
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(areaCombo, "HktasStudio.WarpAreaFilter");
+            Grid.SetColumn(areaCombo, 0);
+            filterGrid.Children.Add(areaCombo);
+
+            var searchInput = new TextBox();
             System.Windows.Automation.AutomationProperties.SetAutomationId(searchInput, "HktasStudio.WarpSearch");
-            panel.Children.Add(searchInput);
+            Grid.SetColumn(searchInput, 2);
+            filterGrid.Children.Add(searchInput);
+
+            var countLabel = new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.8
+            };
+            Grid.SetColumn(countLabel, 4);
+            filterGrid.Children.Add(countLabel);
+            panel.Children.Add(filterGrid);
 
             var roomList = new ListBox
             {
-                Height = 140,
+                Height = 165,
                 DisplayMemberPath = nameof(RoomCatalogEntry.Summary),
-                ItemsSource = HollowKnightRoomCatalog.Entries,
                 Margin = new Thickness(0, 0, 0, 8)
             };
+            VirtualizingPanel.SetIsVirtualizing(roomList, true);
             System.Windows.Automation.AutomationProperties.SetAutomationId(roomList, "HktasStudio.WarpRoomList");
             panel.Children.Add(roomList);
 
@@ -49,63 +98,132 @@ namespace HollowKnightTAS.Companion
             System.Windows.Automation.AutomationProperties.SetAutomationId(sceneInput, "HktasStudio.WarpScene");
             panel.Children.Add(sceneInput);
 
+            panel.Children.Add(new TextBlock
+            {
+                Text = UiText.T("该房间可用入口门（单击填入，支持全部真实门）："),
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            var gateList = new ListBox
+            {
+                Height = 125,
+                DisplayMemberPath = nameof(GateChoice.Label),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(gateList, "HktasStudio.WarpGateList");
+            panel.Children.Add(gateList);
+
+            var gateNote = new TextBlock
+            {
+                Opacity = 0.8,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            panel.Children.Add(gateNote);
+
             panel.Children.Add(new TextBlock { Text = UiText.T("入口门名 (EntryGateName，可选)："), Margin = new Thickness(0, 0, 0, 4) });
             var gateInput = new TextBox
             {
                 Text = warp?.EntryGateName ?? "",
                 MaxLength = FrameWarp.MaxIdentifierLength,
-                Margin = new Thickness(0, 0, 0, 4)
+                Margin = new Thickness(0, 0, 0, 6)
             };
             System.Windows.Automation.AutomationProperties.SetAutomationId(gateInput, "HktasStudio.WarpGate");
             panel.Children.Add(gateInput);
-
-            var gatesPanel = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
-            panel.Children.Add(gatesPanel);
-
-            panel.Children.Add(new TextBlock
-            {
-                Text = UiText.T("入口门留空时将自动落到目标房间的第一个有效入口门。"),
-                TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.8,
-                Margin = new Thickness(0, 0, 0, 6)
-            });
 
             var error = new TextBlock { Margin = new Thickness(0, 2, 0, 8), TextWrapping = TextWrapping.Wrap };
             System.Windows.Automation.AutomationProperties.SetAutomationId(error, "HktasStudio.WarpError");
             panel.Children.Add(error);
 
-            void RefreshGateSuggestions(RoomCatalogEntry? entry)
+            var syncRoomSelection = false;
+            var syncGateSelection = false;
+
+            void RefreshRoomFilter(string? preferScene = null)
             {
-                gatesPanel.Children.Clear();
-                if (entry == null || entry.CommonGates.Count == 0) return;
-                gatesPanel.Children.Add(new TextBlock
+                var selectedArea = areaCombo.SelectedIndex > 0 ? areaCombo.SelectedItem as string : null;
+                var results = HollowKnightRoomCatalog.Search(searchInput.Text, selectedArea);
+                roomList.ItemsSource = results;
+                countLabel.Text = $"{results.Count} / {HollowKnightRoomCatalog.Entries.Count}";
+                if (!string.IsNullOrWhiteSpace(preferScene))
                 {
-                    Text = UiText.T("常用门："),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 4)
-                });
-                foreach (var gate in entry.CommonGates)
-                {
-                    var chip = new Button
+                    var match = results.FirstOrDefault(r => string.Equals(r.SceneName, preferScene, StringComparison.OrdinalIgnoreCase));
+                    if (match != null)
                     {
-                        Content = gate,
-                        Padding = new Thickness(8, 2, 8, 2),
-                        Margin = new Thickness(0, 0, 6, 4)
-                    };
-                    chip.Click += (_, _) => gateInput.Text = gate;
-                    gatesPanel.Children.Add(chip);
+                        syncRoomSelection = true;
+                        roomList.SelectedItem = match;
+                        roomList.ScrollIntoView(match);
+                        syncRoomSelection = false;
+                    }
                 }
             }
 
-            searchInput.TextChanged += (_, _) =>
+            void RefreshGateList(string? sceneName, string? currentGate)
             {
-                roomList.ItemsSource = HollowKnightRoomCatalog.Search(searchInput.Text);
-            };
+                var entry = HollowKnightRoomCatalog.FindByScene(sceneName);
+                var choices = new List<GateChoice>
+                {
+                    new GateChoice("", UiText.T("（留空：自动选择该房间首个有效门）"))
+                };
+                if (entry != null)
+                {
+                    foreach (var gate in entry.Gates)
+                        choices.Add(new GateChoice(gate.Name, gate.DisplayText));
+                    gateNote.Text = "";
+                    gateNote.Visibility = Visibility.Collapsed;
+                }
+                else if (!string.IsNullOrWhiteSpace(sceneName))
+                {
+                    gateNote.Text = UiText.T("未在内置目录中找到该房间，可手动输入门名或留空自动选择。");
+                    gateNote.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    gateNote.Text = "";
+                    gateNote.Visibility = Visibility.Collapsed;
+                }
+
+                syncGateSelection = true;
+                gateList.ItemsSource = choices;
+                var trimmedGate = currentGate?.Trim() ?? "";
+                var matched = string.IsNullOrEmpty(trimmedGate)
+                    ? choices[0]
+                    : choices.FirstOrDefault(c => string.Equals(c.GateName, trimmedGate, StringComparison.OrdinalIgnoreCase));
+                gateList.SelectedItem = matched;
+                if (matched != null) gateList.ScrollIntoView(matched);
+                syncGateSelection = false;
+            }
+
+            areaCombo.SelectionChanged += (_, _) => RefreshRoomFilter(sceneInput.Text);
+            searchInput.TextChanged += (_, _) => RefreshRoomFilter(sceneInput.Text);
+
             roomList.SelectionChanged += (_, _) =>
             {
-                if (roomList.SelectedItem is not RoomCatalogEntry selected) return;
+                if (syncRoomSelection || roomList.SelectedItem is not RoomCatalogEntry selected) return;
                 sceneInput.Text = selected.SceneName;
-                RefreshGateSuggestions(selected);
+                RefreshGateList(selected.SceneName, gateInput.Text);
+            };
+
+            sceneInput.TextChanged += (_, _) =>
+            {
+                RefreshGateList(sceneInput.Text, gateInput.Text);
+            };
+
+            gateList.SelectionChanged += (_, _) =>
+            {
+                if (syncGateSelection || gateList.SelectedItem is not GateChoice choice) return;
+                gateInput.Text = choice.GateName;
+            };
+
+            gateInput.TextChanged += (_, _) =>
+            {
+                if (gateList.ItemsSource is not IEnumerable<GateChoice> choices) return;
+                var trimmed = gateInput.Text.Trim();
+                var matched = string.IsNullOrEmpty(trimmed)
+                    ? choices.FirstOrDefault()
+                    : choices.FirstOrDefault(c => string.Equals(c.GateName, trimmed, StringComparison.OrdinalIgnoreCase));
+                syncGateSelection = true;
+                gateList.SelectedItem = matched;
+                syncGateSelection = false;
             };
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -124,7 +242,6 @@ namespace HollowKnightTAS.Companion
             {
                 sceneInput.Clear();
                 gateInput.Clear();
-                gatesPanel.Children.Clear();
                 sceneInput.Focus();
             };
             buttons.Children.Add(clear);
@@ -132,7 +249,10 @@ namespace HollowKnightTAS.Companion
             buttons.Children.Add(new Button { Content = UiText.T("取消"), IsCancel = true });
             panel.Children.Add(buttons);
             Content = panel;
-            Loaded += (_, _) => { sceneInput.Focus(); sceneInput.SelectAll(); };
+
+            RefreshRoomFilter(warp?.SceneName);
+            RefreshGateList(warp?.SceneName, warp?.EntryGateName);
+            Loaded += (_, _) => { searchInput.Focus(); };
         }
     }
 }

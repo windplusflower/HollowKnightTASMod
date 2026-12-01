@@ -2430,6 +2430,36 @@
   "Zh": "帧传送仅支持 Movie v2。",
   "En": "Frame warp requires a Movie v2 sequence."
 },
+{
+  "Key": "warpAreaAll",
+  "Source": "全部区域",
+  "Zh": "全部区域",
+  "En": "All areas"
+},
+{
+  "Key": "warpSearchAllLabel",
+  "Source": "按区域筛选或搜索全部房间（支持房间名 / 中文名 / 门名）：",
+  "Zh": "按区域筛选或搜索全部房间（支持房间名 / 中文名 / 门名）：",
+  "En": "Filter by area or search all rooms (scene, name, or gate):"
+},
+{
+  "Key": "warpGateListLabel",
+  "Source": "该房间可用入口门（单击填入，支持全部真实门）：",
+  "Zh": "该房间可用入口门（单击填入，支持全部真实门）：",
+  "En": "Available entry gates in this room (click to fill):"
+},
+{
+  "Key": "warpAutoGateOption",
+  "Source": "（留空：自动选择该房间首个有效门）",
+  "Zh": "（留空：自动选择该房间首个有效门）",
+  "En": "(Blank: automatically select the first valid gate)"
+},
+{
+  "Key": "warpCustomRoomNote",
+  "Source": "未在内置目录中找到该房间，可手动输入门名或留空自动选择。",
+  "Zh": "未在内置目录中找到该房间，可手动输入门名或留空自动选择。",
+  "En": "Room not found in catalog; enter a gate manually or leave blank."
+},
   {
     "Key": "信息显示",
     "Source": "信息显示",
