@@ -37,6 +37,9 @@ KNOWN_TIME_FIELD_NAMES = frozenset(
 
 _TRAILING_INDEX_RE = re.compile(r"(?:\[[^\]]*\])+$")
 _BACKING_FIELD_RE = re.compile(r"^<(.+)>k__BackingField$")
+_PLAYMAKER_FSM_COMPONENT_RE = re.compile(r":PlayMakerFSM(?:[.\[(]|$)")
+LIFECYCLE_SUFFIXES = (".@nativeDidStart", ".started", ".finished")
+KNIGHT_LIFECYCLE_DOMAINS = frozenset({"Knight.Children", "Knight.FSM"})
 
 
 def classify_prefix(key: str) -> str:
@@ -80,6 +83,16 @@ def is_known_time_field(key: str) -> bool:
     return leaf in KNOWN_TIME_FIELD_NAMES
 
 
+def is_ddol_lifecycle_key(key: str) -> bool:
+    """Return True when the key tracks DDOL native/FSM lifecycle state."""
+    return key.startswith("ddol/") and key.endswith(LIFECYCLE_SUFFIXES)
+
+
+def is_playmaker_fsm_lifecycle_key(key: str) -> bool:
+    """Return True when a DDOL lifecycle key belongs to a PlayMakerFSM component."""
+    return bool(_PLAYMAKER_FSM_COMPONENT_RE.search(key))
+
+
 def compare_snapshots(
     left: dict[str, Any],
     right: dict[str, Any],
@@ -112,6 +125,17 @@ def compare_snapshots(
             diffs.append(rec)
             by_domain[rec["domain"]].append(rec)
 
+    ddol_lifecycle_diffs = [rec for rec in diffs if is_ddol_lifecycle_key(rec["path"])]
+    knight_lifecycle_diffs = [
+        rec for rec in ddol_lifecycle_diffs if rec["domain"] in KNIGHT_LIFECYCLE_DOMAINS
+    ]
+    knight_fsm_lifecycle_diffs = [
+        rec for rec in knight_lifecycle_diffs if is_playmaker_fsm_lifecycle_key(rec["path"])
+    ]
+    knight_other_lifecycle_diffs = [
+        rec for rec in knight_lifecycle_diffs if not is_playmaker_fsm_lifecycle_key(rec["path"])
+    ]
+
     return {
         "leftMeta": left.get("meta"),
         "rightMeta": right.get("meta"),
@@ -121,6 +145,16 @@ def compare_snapshots(
         "ignoredDiffCount": len(ignored_keys),
         "ignoredKeys": ignored_keys,
         "diffCountByDomain": {d: len(v) for d, v in sorted(by_domain.items())},
+        "lifecycleParity": {
+            "knightPlayMakerFsmLifecycleDiffCount": len(knight_fsm_lifecycle_diffs),
+            "knightOtherMonoLifecycleDiffCount": len(knight_other_lifecycle_diffs),
+            "knightInactiveLifecycleDiffCount": len(knight_lifecycle_diffs),
+            "totalLifecycleDiffCount": len(ddol_lifecycle_diffs),
+            "knightPlayMakerFsmLifecycleDiffs": knight_fsm_lifecycle_diffs,
+            "knightOtherMonoLifecycleDiffs": knight_other_lifecycle_diffs,
+            "knightLifecycleDiffs": knight_lifecycle_diffs,
+            "ddolLifecycleDiffs": ddol_lifecycle_diffs,
+        },
         "diffs": diffs,
     }
 
@@ -188,6 +222,76 @@ def render_markdown_report(
     else:
         lines.append("| *(none)* | 0 |")
 
+    lifecycle = summary.get("lifecycleParity") or {}
+    knight_fsm_lc_count = int(lifecycle.get("knightPlayMakerFsmLifecycleDiffCount", 0))
+    knight_other_lc_count = int(lifecycle.get("knightOtherMonoLifecycleDiffCount", 0))
+    knight_lc_count = int(lifecycle.get("knightInactiveLifecycleDiffCount", 0))
+    total_lc_count = int(lifecycle.get("totalLifecycleDiffCount", 0))
+    knight_fsm_lc_diffs = lifecycle.get("knightPlayMakerFsmLifecycleDiffs") or []
+    knight_other_lc_diffs = lifecycle.get("knightOtherMonoLifecycleDiffs") or []
+    ddol_lc_diffs = lifecycle.get("ddolLifecycleDiffs") or []
+
+    lines.extend(
+        [
+            "",
+            "## Lifecycle Parity",
+            "",
+            f"- **Knight PlayMakerFSM Lifecycle Diffs (`Knight.Children` / `Knight.FSM`)**: `{knight_fsm_lc_count}`",
+            f"- **Knight Other Mono Lifecycle Diffs (`Knight.Children` / `Knight.FSM`)**: `{knight_other_lc_count}`",
+            f"- **Knight Inactive Lifecycle Diffs (`Knight.Children` / `Knight.FSM`)**: `{knight_lc_count}`",
+            f"- **Total DDOL Lifecycle Diffs**: `{total_lc_count}`",
+        ]
+    )
+    if knight_fsm_lc_count > 0:
+        shown_fsm_lc = knight_fsm_lc_diffs[:max_diffs]
+        lines.extend(
+            [
+                "",
+                f"### Knight PlayMakerFSM Lifecycle Diffs (showing {len(shown_fsm_lc)} of {knight_fsm_lc_count})",
+                "",
+                "| Domain | Path | Left | Right |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for item in shown_fsm_lc:
+            lines.append(
+                f"| `{item['domain']}` | {_md_inline(item['path'], max_len=240)} | {_md_inline(item['left'])} | {_md_inline(item['right'])} |"
+            )
+
+    if knight_other_lc_count > 0:
+        shown_other_lc = knight_other_lc_diffs[:max_diffs]
+        lines.extend(
+            [
+                "",
+                f"### Knight Other Mono Lifecycle Diffs (showing {len(shown_other_lc)} of {knight_other_lc_count})",
+                "",
+                "| Domain | Path | Left | Right |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for item in shown_other_lc:
+            lines.append(
+                f"| `{item['domain']}` | {_md_inline(item['path'], max_len=240)} | {_md_inline(item['left'])} | {_md_inline(item['right'])} |"
+            )
+
+    if total_lc_count == 0:
+        lines.extend(["", "No DDOL lifecycle state differences detected."])
+    else:
+        shown_lc = ddol_lc_diffs[:max_diffs]
+        lines.extend(
+            [
+                "",
+                f"### Lifecycle Diffs (showing {len(shown_lc)} of {total_lc_count})",
+                "",
+                "| Domain | Path | Left | Right |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for item in shown_lc:
+            lines.append(
+                f"| `{item['domain']}` | {_md_inline(item['path'], max_len=240)} | {_md_inline(item['left'])} | {_md_inline(item['right'])} |"
+            )
+
     diffs = summary.get("diffs") or []
     lines.append("")
     if total_diffs == 0:
@@ -234,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ignore-known-time-fields", action="store_true")
     parser.add_argument("--markdown-output", default=None)
     parser.add_argument("--fail-on-diff", action="store_true")
+    parser.add_argument("--fail-on-knight-lifecycle-diff", action="store_true")
     args = parser.parse_args(argv)
 
     left = json.loads(pathlib.Path(args.left).read_text(encoding="utf-8"))
@@ -267,7 +372,18 @@ def main(argv: list[str] | None = None) -> int:
     for d, count in sorted(summary["diffCountByDomain"].items()):
         print(f"  {d}: {count}")
 
+    knight_fsm_lc_count = summary["lifecycleParity"]["knightPlayMakerFsmLifecycleDiffCount"]
+    knight_other_lc_count = summary["lifecycleParity"]["knightOtherMonoLifecycleDiffCount"]
+    knight_lc_count = summary["lifecycleParity"]["knightInactiveLifecycleDiffCount"]
+    total_lc_count = summary["lifecycleParity"]["totalLifecycleDiffCount"]
+    print(
+        f"  lifecycleParity: knightFsm={knight_fsm_lc_count}, "
+        f"knightOther={knight_other_lc_count}, knightTotal={knight_lc_count}, totalDdol={total_lc_count}"
+    )
+
     if args.fail_on_diff and summary["totalDiffCount"] > 0:
+        return 1
+    if args.fail_on_knight_lifecycle_diff and knight_fsm_lc_count > 0:
         return 1
     return 0
 

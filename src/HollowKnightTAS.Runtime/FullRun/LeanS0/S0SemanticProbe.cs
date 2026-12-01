@@ -54,7 +54,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             long movieFrame,
             long nativeFrame,
             string? segment = null,
-            string? sessionSegment = null)
+            string? sessionSegment = null,
+            string stage = "pregate")
         {
             if (Environment.GetEnvironmentVariable("HKTAS_S0_SEMANTIC_PROBE") != "1")
                 return;
@@ -64,15 +65,19 @@ namespace HollowKnightTAS.Runtime.FullRun
             if (string.IsNullOrWhiteSpace(outputDir))
                 return;
 
+            var resolvedStage = string.IsNullOrWhiteSpace(stage) ? "pregate" : stage.Trim();
             var resolvedSegment = ResolveSegment(segment, sessionSegment);
             var safeSegment = SanitizeSegmentForFilename(resolvedSegment);
             var filePrefix = string.IsNullOrEmpty(safeSegment) ? string.Empty : safeSegment + "-";
+            var stageTag = string.Equals(resolvedStage, "postgate", StringComparison.OrdinalIgnoreCase)
+                ? "postgate"
+                : "boundary";
 
             try
             {
                 Directory.CreateDirectory(outputDir);
-                var payload = BuildSnapshot(ordinal, sourceScene, targetScene, entryGate, leaveDirection, visualization, movieFrame, nativeFrame, resolvedSegment);
-                var filePath = Path.Combine(outputDir, $"{filePrefix}s0-semantic-boundary-{ordinal:d2}.json");
+                var payload = BuildSnapshot(ordinal, sourceScene, targetScene, entryGate, leaveDirection, visualization, movieFrame, nativeFrame, resolvedSegment, resolvedStage);
+                var filePath = Path.Combine(outputDir, $"{filePrefix}s0-semantic-{stageTag}-{ordinal:d2}.json");
                 File.WriteAllText(filePath, JsonConvert.SerializeObject(payload, Formatting.Indented));
             }
             catch (Exception ex)
@@ -80,7 +85,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 try
                 {
                     Directory.CreateDirectory(outputDir);
-                    var errPath = Path.Combine(outputDir, $"{filePrefix}s0-semantic-error-{ordinal:d2}.txt");
+                    var errPrefix = stageTag == "postgate" ? "postgate-" : string.Empty;
+                    var errPath = Path.Combine(outputDir, $"{filePrefix}s0-semantic-{errPrefix}error-{ordinal:d2}.txt");
                     File.WriteAllText(errPath, ex.ToString());
                 }
                 catch
@@ -88,6 +94,36 @@ namespace HollowKnightTAS.Runtime.FullRun
                     // Avoid masking boundary execution if error log directory cannot be created.
                 }
             }
+        }
+
+        /// <summary>
+        /// Captures a post-LeanS0Gate S0 boundary semantic snapshot when HKTAS_S0_SEMANTIC_PROBE=1.
+        /// Read-only inspection only: returns immediately with zero overhead when probe env is unset.
+        /// </summary>
+        public static void CapturePostGateIfEnabled(
+            int ordinal,
+            string sourceScene,
+            string targetScene,
+            string entryGate,
+            string? leaveDirection,
+            string visualization,
+            long movieFrame,
+            long nativeFrame,
+            string? segment = null,
+            string? sessionSegment = null)
+        {
+            CaptureIfEnabled(
+                ordinal,
+                sourceScene,
+                targetScene,
+                entryGate,
+                leaveDirection,
+                visualization,
+                movieFrame,
+                nativeFrame,
+                segment,
+                sessionSegment,
+                stage: "postgate");
         }
 
         private static string? ResolveSegment(string? explicitSegment, string? sessionSegment)
@@ -127,7 +163,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             string visualization,
             long movieFrame,
             long nativeFrame,
-            string? segment)
+            string? segment,
+            string stage)
         {
             var ctx = new DumpContext();
             var ddolScene = ResolveDdolScene();
@@ -203,6 +240,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 meta = new
                 {
                     ordinal,
+                    stage,
                     segment = segment ?? "",
                     sourceScene,
                     targetScene,
@@ -418,6 +456,18 @@ namespace HollowKnightTAS.Runtime.FullRun
             if (comp is Behaviour beh)
                 ctx.Flat[compPrefix + ".enabled"] = beh.enabled;
 
+            if (comp is MonoBehaviour mb)
+            {
+                var mbNs = mb.GetType().Namespace ?? "";
+                if (!mbNs.StartsWith("UnityEngine", StringComparison.Ordinal)
+                    && !mbNs.StartsWith("TMPro", StringComparison.Ordinal)
+                    && LeanS0EnvironmentParity.TryReadMonoLifecycle(mb, out var lifecycle))
+                {
+                    ctx.Flat[compPrefix + ".@nativeDidAwake"] = lifecycle[0];
+                    ctx.Flat[compPrefix + ".@nativeDidStart"] = lifecycle[1];
+                }
+            }
+
             if (comp is PlayMakerFSM pmFsm)
             {
                 DumpPlayMakerFsm(ctx, pmFsm, compPrefix, isKnightRoot, isCharmEffects, knightFsmsSummary, charmEffectsFsmsSummary);
@@ -503,12 +553,18 @@ namespace HollowKnightTAS.Runtime.FullRun
             var prevState = fsm != null && fsm.PreviousActiveState != null ? fsm.PreviousActiveState.Name : "";
             var initialized = fsm != null && fsm.Initialized;
             var active = fsm != null && fsm.Active;
+            var started = fsm != null && fsm.Started;
+            var finished = fsm != null && fsm.Finished;
+            var restartOnEnable = fsm != null && fsm.RestartOnEnable;
 
             var prefix = $"{compPrefix}({fsmName})";
             ctx.Flat[prefix + ".activeState"] = activeState;
             ctx.Flat[prefix + ".previousState"] = prevState;
             ctx.Flat[prefix + ".initialized"] = initialized;
             ctx.Flat[prefix + ".active"] = active;
+            ctx.Flat[prefix + ".started"] = started;
+            ctx.Flat[prefix + ".finished"] = finished;
+            ctx.Flat[prefix + ".restartOnEnable"] = restartOnEnable;
 
             var varSummary = new SortedDictionary<string, object?>(StringComparer.Ordinal);
             if (fsm != null && fsm.Variables != null)
@@ -545,6 +601,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                     enabled = pmFsm.enabled,
                     initialized,
                     active,
+                    started,
+                    finished,
                     activeState,
                     previousState = prevState,
                     actionTimers
@@ -558,6 +616,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                     enabled = pmFsm.enabled,
                     initialized,
                     active,
+                    started,
+                    finished,
                     activeState,
                     previousState = prevState,
                     vars = varSummary

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using HutongGames.PlayMaker;
 using InControl;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -97,6 +98,21 @@ namespace HollowKnightTAS.Runtime.FullRun
         private static readonly FieldInfo? HeroAudioFallingCoField =
             typeof(HeroAudioController).GetField("fallingCo", AnyInstance);
 
+        private static readonly object BoxedFalse = false;
+        private static readonly FieldInfo? FsmStartedField = typeof(Fsm).GetField("<Started>k__BackingField", AnyInstance);
+        private static readonly FieldInfo? FsmFinishedField = typeof(Fsm).GetField("<Finished>k__BackingField", AnyInstance);
+        private static readonly FieldInfo? FsmActiveStateField = typeof(Fsm).GetField("activeState", AnyInstance);
+        private static readonly FieldInfo? FsmActiveStateNameField = typeof(Fsm).GetField("activeStateName", AnyInstance);
+        private static readonly FieldInfo? FsmSwitchToStateField = typeof(Fsm).GetField("switchToState", AnyInstance);
+        private static readonly FieldInfo? FsmActiveStateEnteredField = typeof(Fsm).GetField("activeStateEntered", AnyInstance);
+        private static readonly FieldInfo? FsmPreviousActiveStateField = typeof(Fsm).GetField("previousActiveState", AnyInstance);
+        private static readonly FieldInfo? FsmLastTransitionField = typeof(Fsm).GetField("<LastTransition>k__BackingField", AnyInstance);
+        private static readonly FieldInfo? FsmSwitchedStateField = typeof(Fsm).GetField("<SwitchedState>k__BackingField", AnyInstance);
+        private static readonly FieldInfo? FsmStepFrameField = typeof(Fsm).GetField("StepFrame", AnyInstance);
+        private static readonly FieldInfo? FsmDelayedEventsField = typeof(Fsm).GetField("delayedEvents", AnyInstance);
+        private static readonly FieldInfo? FsmUpdateEventsField = typeof(Fsm).GetField("updateEvents", AnyInstance);
+        private static readonly FieldInfo? FsmRemoveEventsField = typeof(Fsm).GetField("removeEvents", AnyInstance);
+
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();
 
@@ -117,7 +133,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             }
         }
 
-        private static bool TryReadMonoLifecycle(MonoBehaviour component, out byte[] lifecycle)
+        internal static bool TryReadMonoLifecycle(MonoBehaviour component, out byte[] lifecycle)
         {
             lifecycle = new byte[] { 0, 0 };
             if (!LoadingEngineClockProbe.IsPinnedEngineMatched)
@@ -175,6 +191,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             receipt.ResetObjectPoolInstances = ResetObjectPoolToCleanInitialState(hero);
             receipt.SweptStaleITweens += LeanS0Gate.SweepStaleITweens();
             receipt.ResetHeroInactiveLifecycles = ResetHeroInactiveRandomizerLifecycles(hero);
+            receipt.ResetHeroInactiveLifecycles += ResetHeroInactivePlayMakerFsmLifecycles(hero);
             ResetCrossSceneStaticState();
             ResetPersistentTransientComponents(hero);
             if (hero != null)
@@ -649,6 +666,84 @@ namespace HollowKnightTAS.Runtime.FullRun
             if (resetCount > 0)
             {
                 Modding.Logger.Log($"[HKTAS] Reset inactive Hero effect lifecycles at S0: reset={resetCount}");
+            }
+
+            return resetCount;
+        }
+
+        /// <summary>
+        /// Resets inactive HeroController child PlayMakerFSM runtime state and native m_DidStart
+        /// (preserving m_DidAwake and Fsm/FsmVariables initialization) at S0 boundaries so prior-scene
+        /// activations do not leave stale FSM runtime state across scene transitions or restores.
+        /// </summary>
+        internal static int ResetHeroInactivePlayMakerFsmLifecycles(HeroController? hero)
+        {
+            if (hero == null)
+            {
+                return 0;
+            }
+
+            LoadingEngineClockProbe.RequirePinnedEngine();
+
+            PlayMakerFSM[] fsms = hero.GetComponentsInChildren<PlayMakerFSM>(true);
+            int resetCount = 0;
+
+            foreach (PlayMakerFSM pmFsm in fsms)
+            {
+                if (pmFsm == null || pmFsm.gameObject == null)
+                {
+                    continue;
+                }
+
+                if (pmFsm.isActiveAndEnabled || pmFsm.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                if ((IntPtr)CachedPointerField.GetValue(pmFsm)! == IntPtr.Zero)
+                {
+                    continue;
+                }
+
+                Fsm? fsm = pmFsm.Fsm;
+                if (fsm == null)
+                {
+                    continue;
+                }
+
+                bool hasNativeDidStart = TryReadMonoLifecycle(pmFsm, out byte[] current) && current[1] != 0;
+                if (!fsm.Started && !fsm.Finished && fsm.ActiveState == null && !hasNativeDidStart)
+                {
+                    continue;
+                }
+
+                if (hasNativeDidStart)
+                {
+                    WriteMonoLifecycle(pmFsm, new byte[] { current[0], 0 });
+                }
+
+                FsmStartedField?.SetValue(fsm, BoxedFalse);
+                FsmFinishedField?.SetValue(fsm, BoxedFalse);
+                FsmActiveStateField?.SetValue(fsm, null);
+                FsmActiveStateNameField?.SetValue(fsm, string.Empty);
+                FsmSwitchToStateField?.SetValue(fsm, null);
+                FsmActiveStateEnteredField?.SetValue(fsm, BoxedFalse);
+                FsmPreviousActiveStateField?.SetValue(fsm, null);
+                FsmLastTransitionField?.SetValue(fsm, null);
+                FsmSwitchedStateField?.SetValue(fsm, BoxedFalse);
+                FsmStepFrameField?.SetValue(fsm, BoxedFalse);
+
+                LeanS0Gate.ClearFsmEventList(FsmDelayedEventsField, fsm);
+                LeanS0Gate.ClearFsmEventList(FsmUpdateEventsField, fsm);
+                LeanS0Gate.ClearFsmEventList(FsmRemoveEventsField, fsm);
+                LeanS0Gate.ResetFsmStatesAndActions(fsm);
+
+                resetCount++;
+            }
+
+            if (resetCount > 0)
+            {
+                Modding.Logger.Log($"[HKTAS] Reset inactive Hero PlayMakerFSM lifecycles at S0: reset={resetCount}");
             }
 
             return resetCount;

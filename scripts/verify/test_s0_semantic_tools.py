@@ -485,6 +485,217 @@ class S0SemanticToolsTests(unittest.TestCase):
             self.assertEqual({e["segment"] for e in entries}, {"baseline", "s0-restore-01"})
             self.assertTrue(all(e["ordinal"] == 1 for e in entries))
 
+    def test_dirty_to_clean_knight_lifecycle_audit(self) -> None:
+        pwsh = _find_powershell()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clean_path = root / "clean-postgate.json"
+            dirty_pregate_path = root / "dirty-pregate.json"
+            fixed_postgate_path = root / "fixed-postgate.json"
+
+            clean_flat = {
+                "ddol/_GameManager:GameManager.unityTime": "10.0",
+                "ddol/AudioManager:PlayMakerFSM.@nativeDidStart": 0,
+                "ddol/Knight/Effects/Double J Wings:tk2dSpriteAnimator.@nativeDidStart": 0,
+                "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM.@nativeDidAwake": 1,
+                "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM.@nativeDidStart": 0,
+                "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM(Rotate).started": False,
+                "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM(Rotate).finished": False,
+                "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM.@nativeDidAwake": 1,
+                "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM.@nativeDidStart": 0,
+                "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM(Hit).started": False,
+                "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM(Hit).finished": False,
+                "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM.@nativeDidAwake": 1,
+                "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM.@nativeDidStart": 0,
+                "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM(FSM).started": False,
+                "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM(FSM).finished": False,
+            }
+
+            dirty_flat = dict(clean_flat)
+            dirty_flat.update(
+                {
+                    "ddol/_GameManager:GameManager.unityTime": "42.5",
+                    "ddol/AudioManager:PlayMakerFSM.@nativeDidStart": 1,
+                    "ddol/Knight/Effects/Double J Wings:tk2dSpriteAnimator.@nativeDidStart": 1,
+                    "ddol/Knight/Spells/Q Slam 2/Hit L:PlayMakerUnity2DProxy.@nativeDidStart": 1,
+                    "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM.@nativeDidStart": 1,
+                    "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM(Rotate).started": True,
+                    "ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM(Rotate).finished": True,
+                    "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM.@nativeDidStart": 1,
+                    "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM(Hit).started": True,
+                    "ddol/Knight/Spells/Q Slam 2:PlayMakerFSM(Hit).finished": True,
+                    "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM.@nativeDidStart": 1,
+                    "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM(FSM).started": True,
+                    "ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM(FSM).finished": True,
+                }
+            )
+
+            fixed_flat = dict(clean_flat)
+            fixed_flat.update(
+                {
+                    "ddol/_GameManager:GameManager.unityTime": "42.5",
+                    "ddol/Knight/Effects/Double J Wings:tk2dSpriteAnimator.@nativeDidStart": 1,
+                    "ddol/Knight/Spells/Q Slam 2/Hit L:PlayMakerUnity2DProxy.@nativeDidStart": 1,
+                }
+            )
+
+            clean_path.write_text(json.dumps(_make_snapshot(clean_flat, segment="clean")), encoding="utf-8")
+            dirty_pregate_path.write_text(
+                json.dumps(_make_snapshot(dirty_flat, segment="s0-restore-01", native_frame=350)),
+                encoding="utf-8",
+            )
+            fixed_postgate_path.write_text(
+                json.dumps(_make_snapshot(fixed_flat, segment="s0-restore-01", native_frame=350)),
+                encoding="utf-8",
+            )
+
+            # 1. Dirty-to-Clean mismatch must be caught and fail with --fail-on-knight-lifecycle-diff
+            dirty_json = root / "dirty-diff.json"
+            dirty_md = root / "dirty-diff.md"
+            proc_dirty = subprocess.run(
+                [
+                    sys.executable,
+                    str(_COMPARE_SCRIPT),
+                    "--left",
+                    str(clean_path),
+                    "--right",
+                    str(dirty_pregate_path),
+                    "--output",
+                    str(dirty_json),
+                    "--markdown-output",
+                    str(dirty_md),
+                    "--ignore-known-time-fields",
+                    "--fail-on-knight-lifecycle-diff",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_dirty.returncode, 1, msg=proc_dirty.stdout + "\n" + proc_dirty.stderr)
+            dirty_report = json.loads(dirty_json.read_text(encoding="utf-8"))
+            lc = dirty_report["lifecycleParity"]
+            self.assertEqual(lc["knightPlayMakerFsmLifecycleDiffCount"], 9)
+            self.assertEqual(lc["knightOtherMonoLifecycleDiffCount"], 2)
+            self.assertEqual(lc["knightInactiveLifecycleDiffCount"], 11)
+            self.assertEqual(lc["totalLifecycleDiffCount"], 12)
+            knight_fsm_paths = {d["path"] for d in lc["knightPlayMakerFsmLifecycleDiffs"]}
+            self.assertIn("ddol/Knight/Effects/Soul Burst/Rotate:PlayMakerFSM.@nativeDidStart", knight_fsm_paths)
+            self.assertIn("ddol/Knight/Spells/Q Slam 2:PlayMakerFSM(Hit).started", knight_fsm_paths)
+            self.assertIn("ddol/Knight/Spells/Scr Heads 2:PlayMakerFSM(FSM).finished", knight_fsm_paths)
+            knight_other_paths = {d["path"] for d in lc["knightOtherMonoLifecycleDiffs"]}
+            self.assertEqual(
+                knight_other_paths,
+                {
+                    "ddol/Knight/Effects/Double J Wings:tk2dSpriteAnimator.@nativeDidStart",
+                    "ddol/Knight/Spells/Q Slam 2/Hit L:PlayMakerUnity2DProxy.@nativeDidStart",
+                },
+            )
+            dirty_md_text = dirty_md.read_text(encoding="utf-8")
+            self.assertIn("## Lifecycle Parity", dirty_md_text)
+            self.assertIn("`9`", dirty_md_text)
+            self.assertIn("### Knight PlayMakerFSM Lifecycle Diffs", dirty_md_text)
+            self.assertIn("### Knight Other Mono Lifecycle Diffs", dirty_md_text)
+
+            # 2. Fixed Post-Gate snapshot with only non-PlayMakerFSM diffs passes --fail-on-knight-lifecycle-diff
+            #    while still reporting tk2dSpriteAnimator / PlayMakerUnity2DProxy transparently.
+            fixed_json = root / "fixed-diff.json"
+            fixed_md = root / "fixed-diff.md"
+            proc_fixed = subprocess.run(
+                [
+                    sys.executable,
+                    str(_COMPARE_SCRIPT),
+                    "--left",
+                    str(clean_path),
+                    "--right",
+                    str(fixed_postgate_path),
+                    "--output",
+                    str(fixed_json),
+                    "--markdown-output",
+                    str(fixed_md),
+                    "--ignore-known-time-fields",
+                    "--fail-on-knight-lifecycle-diff",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_fixed.returncode, 0, msg=proc_fixed.stdout + "\n" + proc_fixed.stderr)
+            fixed_report = json.loads(fixed_json.read_text(encoding="utf-8"))
+            fixed_lc = fixed_report["lifecycleParity"]
+            self.assertEqual(fixed_lc["knightPlayMakerFsmLifecycleDiffCount"], 0)
+            self.assertEqual(fixed_lc["knightOtherMonoLifecycleDiffCount"], 2)
+            self.assertEqual(fixed_lc["knightInactiveLifecycleDiffCount"], 2)
+            self.assertEqual(fixed_lc["totalLifecycleDiffCount"], 2)
+            self.assertEqual(fixed_report["totalDiffCount"], 2)
+            fixed_other_paths = {d["path"] for d in fixed_lc["knightOtherMonoLifecycleDiffs"]}
+            self.assertEqual(
+                fixed_other_paths,
+                {
+                    "ddol/Knight/Effects/Double J Wings:tk2dSpriteAnimator.@nativeDidStart",
+                    "ddol/Knight/Spells/Q Slam 2/Hit L:PlayMakerUnity2DProxy.@nativeDidStart",
+                },
+            )
+            fixed_md_text = fixed_md.read_text(encoding="utf-8")
+            self.assertIn("### Knight Other Mono Lifecycle Diffs", fixed_md_text)
+            self.assertIn("tk2dSpriteAnimator.@nativeDidStart", fixed_md_text)
+            self.assertIn("PlayMakerUnity2DProxy.@nativeDidStart", fixed_md_text)
+
+            # 3. Invoke-S0SemanticAudit.ps1 -CompareOnly -FailOnKnightLifecycleDiff matches exit codes and parses cleanly
+            audit_dirty_out = root / "audit-dirty"
+            proc_audit_dirty = subprocess.run(
+                [
+                    pwsh,
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(_AUDIT_SCRIPT),
+                    "-CompareOnly",
+                    "-LeftSnapshot",
+                    str(clean_path),
+                    "-RightSnapshot",
+                    str(dirty_pregate_path),
+                    "-OutputDirectory",
+                    str(audit_dirty_out),
+                    "-IgnoreKnownTimeFields",
+                    "-FailOnKnightLifecycleDiff",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_audit_dirty.returncode, 1, msg=proc_audit_dirty.stdout + "\n" + proc_audit_dirty.stderr)
+
+            audit_fixed_out = root / "audit-fixed"
+            proc_audit_fixed = subprocess.run(
+                [
+                    pwsh,
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(_AUDIT_SCRIPT),
+                    "-CompareOnly",
+                    "-LeftSnapshot",
+                    str(clean_path),
+                    "-RightSnapshot",
+                    str(fixed_postgate_path),
+                    "-OutputDirectory",
+                    str(audit_fixed_out),
+                    "-IgnoreKnownTimeFields",
+                    "-FailOnKnightLifecycleDiff",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_audit_fixed.returncode, 0, msg=proc_audit_fixed.stdout + "\n" + proc_audit_fixed.stderr)
+
+            audit_script_text = _AUDIT_SCRIPT.read_text(encoding="utf-8")
+            self.assertIn("Knight FSM Lifecycle Diff", audit_script_text)
+            self.assertIn("Knight Other Lifecycle Diff", audit_script_text)
+            self.assertIn("$FailOnKnightLifecycleDiff", audit_script_text)
+
 
 if __name__ == "__main__":
     unittest.main()

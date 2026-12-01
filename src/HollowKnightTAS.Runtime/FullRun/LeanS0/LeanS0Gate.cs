@@ -80,9 +80,25 @@ namespace HollowKnightTAS.Runtime.FullRun
             "finished",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
+        private static readonly FieldInfo? FsmStateActiveActionsField = typeof(FsmState).GetField(
+            "activeActions",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
         private static readonly FieldInfo? FsmStateFinishedActionsField = typeof(FsmState).GetField(
             "_finishedActions",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+        private static readonly FieldInfo? FsmStateStateTimeField = typeof(FsmState).GetField(
+            "<StateTime>k__BackingField",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+        private static readonly FieldInfo? FsmStateRealStartTimeField = typeof(FsmState).GetField(
+            "<RealStartTime>k__BackingField",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+        private static readonly object BoxedFalse = false;
+        private static readonly object BoxedZeroInt = 0;
+        private static readonly object BoxedZeroFloat = 0f;
 
         private static readonly FieldInfo? FsmStateActiveActionField = typeof(FsmState).GetField(
             "activeAction",
@@ -762,7 +778,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             }
         }
 
-        private static void ResetFsmStatesAndActions(Fsm fsm)
+        internal static void ResetFsmStatesAndActions(Fsm fsm)
         {
             if (fsm.States == null)
             {
@@ -773,15 +789,20 @@ namespace HollowKnightTAS.Runtime.FullRun
             {
                 if (state == null) continue;
                 state.ResetLoopCount();
-                state.ActiveActions?.Clear();
-                if (FsmStateFinishedActionsField?.GetValue(state) is IList finishedList)
+                if (FsmStateActiveActionsField?.GetValue(state) is IList activeList && activeList.Count > 0)
+                {
+                    activeList.Clear();
+                }
+                if (FsmStateFinishedActionsField?.GetValue(state) is IList finishedList && finishedList.Count > 0)
                 {
                     finishedList.Clear();
                 }
-                FsmStateActiveField?.SetValue(state, false);
-                FsmStateFinishedField?.SetValue(state, false);
+                FsmStateActiveField?.SetValue(state, BoxedFalse);
+                FsmStateFinishedField?.SetValue(state, BoxedFalse);
                 FsmStateActiveActionField?.SetValue(state, null);
-                FsmStateActiveActionIndexField?.SetValue(state, 0);
+                FsmStateActiveActionIndexField?.SetValue(state, BoxedZeroInt);
+                FsmStateStateTimeField?.SetValue(state, BoxedZeroFloat);
+                FsmStateRealStartTimeField?.SetValue(state, BoxedZeroFloat);
                 if (state.Actions == null) continue;
                 foreach (FsmStateAction action in state.Actions)
                 {
@@ -791,7 +812,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                     action.Entered = false;
                     if (action is HutongGames.PlayMaker.Actions.Wait && WaitActionTimerField != null)
                     {
-                        WaitActionTimerField.SetValue(action, 0f);
+                        WaitActionTimerField.SetValue(action, BoxedZeroFloat);
                     }
                     if (action is HutongGames.PlayMaker.Actions.iTweenFsmAction && TweenActionEventsField != null)
                     {
@@ -1413,7 +1434,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         private static bool HasNonEmptyEventList(FieldInfo? field, Fsm fsm)
             => field?.GetValue(fsm) is IList list && list.Count > 0;
 
-        private static bool ClearFsmEventList(FieldInfo? field, Fsm fsm)
+        internal static bool ClearFsmEventList(FieldInfo? field, Fsm fsm)
         {
             if (field?.GetValue(fsm) is IList list && list.Count > 0)
             {

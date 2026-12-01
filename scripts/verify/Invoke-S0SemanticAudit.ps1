@@ -22,7 +22,10 @@ param(
     [string] $OutputDirectory = '',
     [switch] $IgnoreKnownTimeFields,
     [switch] $FailOnDiff,
-    [string] $InstallDirectory = ''
+    [switch] $FailOnKnightLifecycleDiff,
+    [string] $InstallDirectory = '',
+    [string[]] $KeepMods = @(),
+    [switch] $PostGate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,7 +50,8 @@ function Invoke-SnapshotCompare {
         [string] $JsonOut,
         [string] $MdOut,
         [bool] $IgnoreTime,
-        [bool] $FailOnAnyDiff
+        [bool] $FailOnAnyDiff,
+        [bool] $FailOnKnightLifecycle = $false
     )
     $compareArgs = @(
         $compareScript,
@@ -61,6 +65,9 @@ function Invoke-SnapshotCompare {
     }
     if ($FailOnAnyDiff) {
         $compareArgs += '--fail-on-diff'
+    }
+    if ($FailOnKnightLifecycle) {
+        $compareArgs += '--fail-on-knight-lifecycle-diff'
     }
     & python @compareArgs | Out-Host
     return $LASTEXITCODE
@@ -95,10 +102,11 @@ if ($CompareOnly) {
         -JsonOut $jsonOut `
         -MdOut $mdOut `
         -IgnoreTime ([bool]$IgnoreKnownTimeFields) `
-        -FailOnAnyDiff ([bool]$FailOnDiff)
+        -FailOnAnyDiff ([bool]$FailOnDiff) `
+        -FailOnKnightLifecycle ([bool]$FailOnKnightLifecycleDiff)
 
-    if ($exitCode -eq 1 -and $FailOnDiff) {
-        Write-Output "Semantic diff detected with -FailOnDiff enabled. See $mdOut"
+    if ($exitCode -eq 1 -and ($FailOnDiff -or $FailOnKnightLifecycleDiff)) {
+        Write-Output "Semantic diff detected (FailOnDiff=$([bool]$FailOnDiff), FailOnKnightLifecycleDiff=$([bool]$FailOnKnightLifecycleDiff)). See $mdOut"
         exit 1
     }
     if ($exitCode -ne 0) {
@@ -324,7 +332,7 @@ $runRecords = [Collections.Generic.List[object]]::new()
 $probeRoot = Join-Path $outputRoot 'semantic-snapshots'
 
 try {
-    Isolate-OtherMods
+    Isolate-OtherMods -KeepMods $KeepMods
     foreach ($item in $managedTargets) {
         Copy-Item -LiteralPath $item.source -Destination $item.destination -Force
     }
@@ -389,14 +397,24 @@ function Read-SnapshotEntries([string]$dirPath) {
     if (-not (Test-Path -LiteralPath $dirPath -PathType Container)) {
         return @()
     }
-    $files = @(Get-ChildItem -LiteralPath $dirPath -File -Filter '*s0-semantic-boundary-*.json' | Sort-Object Name)
+    $files = @(Get-ChildItem -LiteralPath $dirPath -File -Filter '*s0-semantic-*.json' | Where-Object {
+        $_.Name -match 's0-semantic-(?:boundary|postgate)-\d+\.json$'
+    } | Sort-Object Name)
     $entries = [Collections.Generic.List[object]]::new()
     foreach ($f in $files) {
         $obj = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json -AsHashtable
         $meta = if ($obj -and $obj.ContainsKey('meta') -and $null -ne $obj['meta']) { $obj['meta'] } else { @{} }
+        $stage = if ($meta.ContainsKey('stage') -and -not [string]::IsNullOrWhiteSpace([string]$meta['stage'])) {
+            [string]$meta['stage']
+        } elseif ($f.Name -match 's0-semantic-postgate-\d+\.json$') {
+            'postgate'
+        } else {
+            'pregate'
+        }
         $entries.Add([pscustomobject]@{
             path = $f.FullName
             name = $f.Name
+            stage = $stage
             ordinal = if ($null -ne $meta['ordinal']) { [int]$meta['ordinal'] } else { -1 }
             segment = [string]$meta['segment']
             sourceScene = [string]$meta['sourceScene']
@@ -418,39 +436,48 @@ $pairs = [Collections.Generic.List[object]]::new()
 if ($isDualPackage) {
     $cleanEntries = @(Read-SnapshotEntries (Join-Path $probeRoot 'clean') | Where-Object { $_.segment -eq 'clean' -or $_.name.StartsWith('clean-') })
     $dirtyEntries = @(Read-SnapshotEntries (Join-Path $probeRoot 'dirty') | Where-Object { $_.segment -eq 'dirty' -or $_.name.StartsWith('dirty-') })
+    if ($PostGate) {
+        $cleanEntries = @($cleanEntries | Where-Object { $_.stage -eq 'postgate' })
+        $dirtyEntries = @($dirtyEntries | Where-Object { $_.stage -eq 'postgate' })
+    }
 
     if ($TargetBoundaryOrdinal -gt 0) {
-        $dirtyTargets = @($dirtyEntries | Where-Object { $_.ordinal -eq $TargetBoundaryOrdinal })
-        $cleanTargets = @($cleanEntries | Where-Object { $_.ordinal -eq $TargetBoundaryOrdinal })
-        if ($cleanTargets.Count -gt 0 -and $dirtyTargets.Count -gt 0) {
-            $pairs.Add([pscustomobject]@{ left = $cleanTargets[0]; right = $dirtyTargets[0]; pairId = ("ordinal-{0:d2}" -f $TargetBoundaryOrdinal) })
-        } elseif ($dirtyTargets.Count -gt 0) {
-            $tKey = Get-TransitionKey $dirtyTargets[0]
-            $byScene = @($cleanEntries | Where-Object { (Get-TransitionKey $_) -eq $tKey })
-            if ($byScene.Count -gt 0) {
-                $pairs.Add([pscustomobject]@{ left = $byScene[0]; right = $dirtyTargets[0]; pairId = ("ordinal-{0:d2}" -f $TargetBoundaryOrdinal) })
-            }
-        } elseif ($cleanTargets.Count -gt 0) {
-            $tKey = Get-TransitionKey $cleanTargets[0]
-            $byScene = @($dirtyEntries | Where-Object { (Get-TransitionKey $_) -eq $tKey })
-            if ($byScene.Count -gt 0) {
-                $pairs.Add([pscustomobject]@{ left = $cleanTargets[0]; right = $byScene[0]; pairId = ("ordinal-{0:d2}" -f $TargetBoundaryOrdinal) })
+        foreach ($st in @('pregate', 'postgate')) {
+            if ($PostGate -and $st -ne 'postgate') { continue }
+            $dirtyTargets = @($dirtyEntries | Where-Object { $_.stage -eq $st -and $_.ordinal -eq $TargetBoundaryOrdinal })
+            $cleanTargets = @($cleanEntries | Where-Object { $_.stage -eq $st -and $_.ordinal -eq $TargetBoundaryOrdinal })
+            $stageTag = if ($st -eq 'postgate') { 'postgate-' } else { '' }
+            if ($cleanTargets.Count -gt 0 -and $dirtyTargets.Count -gt 0) {
+                $pairs.Add([pscustomobject]@{ left = $cleanTargets[0]; right = $dirtyTargets[0]; pairId = ("{0}ordinal-{1:d2}" -f $stageTag, $TargetBoundaryOrdinal) })
+            } elseif ($dirtyTargets.Count -gt 0) {
+                $tKey = Get-TransitionKey $dirtyTargets[0]
+                $byScene = @($cleanEntries | Where-Object { $_.stage -eq $st -and (Get-TransitionKey $_) -eq $tKey })
+                if ($byScene.Count -gt 0) {
+                    $pairs.Add([pscustomobject]@{ left = $byScene[0]; right = $dirtyTargets[0]; pairId = ("{0}ordinal-{1:d2}" -f $stageTag, $TargetBoundaryOrdinal) })
+                }
+            } elseif ($cleanTargets.Count -gt 0) {
+                $tKey = Get-TransitionKey $cleanTargets[0]
+                $byScene = @($dirtyEntries | Where-Object { $_.stage -eq $st -and (Get-TransitionKey $_) -eq $tKey })
+                if ($byScene.Count -gt 0) {
+                    $pairs.Add([pscustomobject]@{ left = $cleanTargets[0]; right = $byScene[0]; pairId = ("{0}ordinal-{1:d2}" -f $stageTag, $TargetBoundaryOrdinal) })
+                }
             }
         }
     } else {
         $usedDirty = [Collections.Generic.HashSet[string]]::new()
         foreach ($c in $cleanEntries) {
             $cKey = Get-TransitionKey $c
-            $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and $_.ordinal -eq $c.ordinal -and (Get-TransitionKey $_) -eq $cKey }) | Select-Object -First 1
+            $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and $_.stage -eq $c.stage -and $_.ordinal -eq $c.ordinal -and (Get-TransitionKey $_) -eq $cKey }) | Select-Object -First 1
             if ($null -eq $match) {
-                $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and (Get-TransitionKey $_) -eq $cKey }) | Select-Object -First 1
+                $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and $_.stage -eq $c.stage -and (Get-TransitionKey $_) -eq $cKey }) | Select-Object -First 1
             }
             if ($null -eq $match) {
-                $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and $_.ordinal -eq $c.ordinal }) | Select-Object -First 1
+                $match = @($dirtyEntries | Where-Object { -not $usedDirty.Contains($_.path) -and $_.stage -eq $c.stage -and $_.ordinal -eq $c.ordinal }) | Select-Object -First 1
             }
             if ($null -ne $match) {
                 [void]$usedDirty.Add($match.path)
-                $pairs.Add([pscustomobject]@{ left = $c; right = $match; pairId = ("boundary-{0:d2}-{1}-to-{2}" -f $c.ordinal, $c.sourceScene, $c.targetScene) })
+                $stageTag = if ($c.stage -eq 'postgate') { 'postgate-' } else { '' }
+                $pairs.Add([pscustomobject]@{ left = $c; right = $match; pairId = ("{0}boundary-{1:d2}-{2}-to-{3}" -f $stageTag, $c.ordinal, $c.sourceScene, $c.targetScene) })
             }
         }
     }
@@ -458,6 +485,10 @@ if ($isDualPackage) {
     $allSingle = @(Read-SnapshotEntries (Join-Path $probeRoot 'single'))
     $baselineEntries = @($allSingle | Where-Object { $_.segment -eq 'baseline' -or $_.name.StartsWith('baseline-') })
     $restoreEntries = @($allSingle | Where-Object { $_.segment.StartsWith('s0-restore-') -or $_.name.StartsWith('s0-restore-') })
+    if ($PostGate) {
+        $baselineEntries = @($baselineEntries | Where-Object { $_.stage -eq 'postgate' })
+        $restoreEntries = @($restoreEntries | Where-Object { $_.stage -eq 'postgate' })
+    }
 
     $filteredRestores = if ($TargetBoundaryOrdinal -gt 0) {
         @($restoreEntries | Where-Object { $_.ordinal -eq $TargetBoundaryOrdinal })
@@ -468,17 +499,18 @@ if ($isDualPackage) {
     $pairIdx = 0
     foreach ($r in $filteredRestores) {
         $rKey = Get-TransitionKey $r
-        $baseMatch = @($baselineEntries | Where-Object { $_.ordinal -eq $r.ordinal -and (Get-TransitionKey $_) -eq $rKey }) | Select-Object -First 1
+        $baseMatch = @($baselineEntries | Where-Object { $_.stage -eq $r.stage -and $_.ordinal -eq $r.ordinal -and (Get-TransitionKey $_) -eq $rKey }) | Select-Object -First 1
         if ($null -eq $baseMatch) {
-            $baseMatch = @($baselineEntries | Where-Object { $_.ordinal -eq $r.ordinal }) | Select-Object -First 1
+            $baseMatch = @($baselineEntries | Where-Object { $_.stage -eq $r.stage -and $_.ordinal -eq $r.ordinal }) | Select-Object -First 1
         }
         if ($null -eq $baseMatch) {
-            $baseMatch = @($baselineEntries | Where-Object { (Get-TransitionKey $_) -eq $rKey }) | Select-Object -First 1
+            $baseMatch = @($baselineEntries | Where-Object { $_.stage -eq $r.stage -and (Get-TransitionKey $_) -eq $rKey }) | Select-Object -First 1
         }
         if ($null -ne $baseMatch) {
             $pairIdx++
             $safeSeg = ($r.segment -replace '[:/\\\s]+', '-')
-            $pairs.Add([pscustomobject]@{ left = $baseMatch; right = $r; pairId = ("{0:d2}-{1}-ord-{2:d2}" -f $pairIdx, $safeSeg, $r.ordinal) })
+            $stageTag = if ($r.stage -eq 'postgate') { 'postgate-' } else { '' }
+            $pairs.Add([pscustomobject]@{ left = $baseMatch; right = $r; pairId = ("{0:d2}-{1}-{2}ord-{3:d2}" -f $pairIdx, $safeSeg, $stageTag, $r.ordinal) })
         }
     }
 }
@@ -492,6 +524,7 @@ New-Item -ItemType Directory -Force -Path $comparisonsDir | Out-Null
 
 $pairResults = [Collections.Generic.List[object]]::new()
 $anyDiffs = $false
+$anyPostGateKnightLifecycleDiff = $false
 
 foreach ($pair in $pairs) {
     $pairDir = Join-Path $comparisonsDir $pair.pairId
@@ -515,14 +548,27 @@ foreach ($pair in $pairs) {
     if ($diffCount -gt 0) {
         $anyDiffs = $true
     }
+    $lifecycleParity = if ($diffObj.ContainsKey('lifecycleParity') -and $null -ne $diffObj['lifecycleParity']) { $diffObj['lifecycleParity'] } else { $null }
+    $knightFsmLifecycleDiffCount = if ($null -ne $lifecycleParity -and $lifecycleParity.ContainsKey('knightPlayMakerFsmLifecycleDiffCount')) { [int]$lifecycleParity['knightPlayMakerFsmLifecycleDiffCount'] } else { 0 }
+    $knightOtherLifecycleDiffCount = if ($null -ne $lifecycleParity -and $lifecycleParity.ContainsKey('knightOtherMonoLifecycleDiffCount')) { [int]$lifecycleParity['knightOtherMonoLifecycleDiffCount'] } else { 0 }
+    $knightLifecycleDiffCount = if ($null -ne $lifecycleParity -and $lifecycleParity.ContainsKey('knightInactiveLifecycleDiffCount')) { [int]$lifecycleParity['knightInactiveLifecycleDiffCount'] } else { 0 }
+    $totalLifecycleDiffCount = if ($null -ne $lifecycleParity -and $lifecycleParity.ContainsKey('totalLifecycleDiffCount')) { [int]$lifecycleParity['totalLifecycleDiffCount'] } else { 0 }
+    if ($pair.left.stage -eq 'postgate' -and $knightFsmLifecycleDiffCount -gt 0) {
+        $anyPostGateKnightLifecycleDiff = $true
+    }
     $pairResults.Add([ordered]@{
         pairId = $pair.pairId
+        stage = $pair.left.stage
         leftSnapshot = $pair.left.path
         rightSnapshot = $pair.right.path
         ordinalLeft = $pair.left.ordinal
         ordinalRight = $pair.right.ordinal
         transition = "$($pair.left.sourceScene) -> $($pair.left.targetScene)"
         totalDiffCount = $diffCount
+        knightPlayMakerFsmLifecycleDiffCount = $knightFsmLifecycleDiffCount
+        knightOtherMonoLifecycleDiffCount = $knightOtherLifecycleDiffCount
+        knightLifecycleDiffCount = $knightLifecycleDiffCount
+        totalLifecycleDiffCount = $totalLifecycleDiffCount
         ignoredDiffCount = [int]$diffObj['ignoredDiffCount']
         diffCountByDomain = $diffObj['diffCountByDomain']
         passed = ($diffCount -eq 0)
@@ -536,11 +582,14 @@ if ($pairResults.Count -eq 1) {
     Copy-Item -LiteralPath $pairResults[0].markdownPath -Destination (Join-Path $outputRoot 'semantic-diff.md') -Force
 }
 
-$allClean = (-not $anyDiffs) -and $savesClean
+$allClean = (-not $anyDiffs) -and $savesClean -and (-not ($FailOnKnightLifecycleDiff -and $anyPostGateKnightLifecycleDiff))
 $auditSummary = [ordered]@{
     mode = if ($isDualPackage) { 'dual-package' } else { 'single-package-restore' }
     targetBoundaryOrdinal = $TargetBoundaryOrdinal
     ignoreKnownTimeFields = [bool]$IgnoreKnownTimeFields
+    failOnKnightLifecycleDiff = [bool]$FailOnKnightLifecycleDiff
+    anyPostGateKnightFsmLifecycleDiff = $anyPostGateKnightLifecycleDiff
+    anyPostGateKnightLifecycleDiff = $anyPostGateKnightLifecycleDiff
     savesUnchanged = $savesClean
     modIsolationStatus = $modIsolationStatus
     passed = $allClean
@@ -556,14 +605,15 @@ $mdLines.Add('')
 $mdLines.Add("- **Result**: **$(if ($allClean) { 'PASS' } else { 'FAIL' })**")
 $mdLines.Add("- **Mode**: ``$($auditSummary.mode)``")
 $mdLines.Add("- **Ignore Known Time Fields**: ``$([bool]$IgnoreKnownTimeFields)``")
+$mdLines.Add("- **Fail On Knight Lifecycle Diff**: ``$([bool]$FailOnKnightLifecycleDiff)``")
 $mdLines.Add("- **Saves Unchanged**: ``$savesClean``")
 $mdLines.Add("- **Mod Isolation Status**: ``$modIsolationStatus``")
 $mdLines.Add('')
-$mdLines.Add('| Pair ID | Transition | Left Ord | Right Ord | Diffs | Ignored | Status | Report |')
-$mdLines.Add('| --- | --- | ---: | ---: | ---: | ---: | --- | --- |')
+$mdLines.Add('| Pair ID | Stage | Transition | Left Ord | Right Ord | Diffs | Knight FSM Lifecycle Diff | Knight Other Lifecycle Diff | Ignored | Status | Report |')
+$mdLines.Add('| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |')
 foreach ($pr in $pairResults) {
     $st = if ($pr.passed) { 'PASS' } else { 'FAIL' }
-    $mdLines.Add("| ``$($pr.pairId)`` | ``$($pr.transition)`` | $($pr.ordinalLeft) | $($pr.ordinalRight) | $($pr.totalDiffCount) | $($pr.ignoredDiffCount) | **$st** | ``comparisons/$($pr.pairId)/semantic-diff.md`` |")
+    $mdLines.Add("| ``$($pr.pairId)`` | ``$($pr.stage)`` | ``$($pr.transition)`` | $($pr.ordinalLeft) | $($pr.ordinalRight) | $($pr.totalDiffCount) | $($pr.knightPlayMakerFsmLifecycleDiffCount) | $($pr.knightOtherMonoLifecycleDiffCount) | $($pr.ignoredDiffCount) | **$st** | ``comparisons/$($pr.pairId)/semantic-diff.md`` |")
 }
 $mdLines.Add('')
 $auditMdPath = Join-Path $outputRoot 'audit-summary.md'
@@ -572,7 +622,7 @@ $auditMdPath = Join-Path $outputRoot 'audit-summary.md'
 Write-Output "=== S0 Semantic Audit Complete ==="
 Write-Output "Passed=$allClean Pairs=$($pairResults.Count) SavesUnchanged=$savesClean Summary=$auditMdPath"
 
-if ($FailOnDiff -and $anyDiffs) {
+if (($FailOnDiff -and $anyDiffs) -or ($FailOnKnightLifecycleDiff -and $anyPostGateKnightLifecycleDiff)) {
     exit 1
 }
 exit 0

@@ -123,6 +123,17 @@ namespace HollowKnightTAS.Runtime.FullRun
             leanS0RandomSeededForTargetScene = true;
             leanS0SeededTargetSceneName = targetScene;
 
+            S0SemanticProbe.CapturePostGateIfEnabled(
+                ordinal,
+                sourceScene,
+                targetScene,
+                entryGateName,
+                loadInfo?.HeroLeaveDirection?.ToString(),
+                loadInfo?.Visualization.ToString() ?? string.Empty,
+                movie,
+                native,
+                sessionSegment: ActiveSemanticProbeSegment);
+
             Modding.Logger.Log(
                 $"[HKTAS] LeanS0Gate applied at S0: ordinal={ordinal};source={sourceScene};target={targetScene};gate={entryGateName};seed={lastLeanS0GateReceipt.Seed};rng={lastLeanS0GateReceipt.RngSha256}");
             MaybeStartAcceptanceRngDiag(targetScene, "s0-boundary", ordinal, native);
@@ -640,6 +651,21 @@ namespace HollowKnightTAS.Runtime.FullRun
             }
 
             var c12 = packet.C12_ControlPlane;
+            S0SemanticProbe.CapturePostGateIfEnabled(
+                packet.BoundaryOrdinal,
+                packet.SourceSceneName,
+                packet.TargetSceneName,
+                packet.EntryGateName,
+                packet.C6_TransitionInfo?.HeroLeaveDirection is int leaveDir
+                    ? ((GatePosition)leaveDir).ToString()
+                    : null,
+                packet.C6_TransitionInfo != null
+                    ? ((GameManager.SceneLoadVisualizations)packet.C6_TransitionInfo.Visualization).ToString()
+                    : string.Empty,
+                c12.MovieFrame,
+                currentNativeFrame,
+                sessionSegment: ActiveSemanticProbeSegment);
+
             movieFrame = c12.MovieFrame;
             skippedLoadFrames = c12.SkippedLoadingFrames;
             expectedNativeStart = c12.NativeFrame;
