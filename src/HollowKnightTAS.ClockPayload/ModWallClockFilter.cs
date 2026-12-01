@@ -12,7 +12,8 @@ namespace HollowKnightTAS.ClockPayload
         DateTimeNow = 1,
         DateTimeUtcNow = 2,
         DateTimeOffsetNow = 3,
-        DateTimeOffsetUtcNow = 4
+        DateTimeOffsetUtcNow = 4,
+        DateTimeToday = 5
     }
 
     /// <summary>
@@ -20,22 +21,28 @@ namespace HollowKnightTAS.ClockPayload
     /// </summary>
     public static class ModWallClockFilter
     {
-        private static readonly string[] ExcludedAssemblyNamePrefixes =
+        private static readonly string[] ExcludedExactOrDotPrefixAssemblyNames =
         {
             "mscorlib",
             "netstandard",
             "System",
             "Microsoft",
             "Mono",
+            "UnityEngine",
+            "UnityEditor",
             "Unity",
             "PlayMaker",
-            "Assembly-CSharp",
             "Modding",
-            "MMHOOK_",
             "0Harmony",
             "Newtonsoft",
             "HollowKnightTAS",
             "HutongGames"
+        };
+
+        private static readonly string[] ExcludedRawPrefixAssemblyNames =
+        {
+            "MMHOOK_",
+            "Assembly-CSharp"
         };
 
         /// <summary>
@@ -46,7 +53,13 @@ namespace HollowKnightTAS.ClockPayload
         {
             if (string.IsNullOrWhiteSpace(assemblyName)) return true;
             var trimmed = assemblyName!.Trim();
-            foreach (var prefix in ExcludedAssemblyNamePrefixes)
+            foreach (var name in ExcludedExactOrDotPrefixAssemblyNames)
+            {
+                if (string.Equals(trimmed, name, StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            foreach (var prefix in ExcludedRawPrefixAssemblyNames)
             {
                 if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     return true;
@@ -113,6 +126,8 @@ namespace HollowKnightTAS.ClockPayload
                     return WallClockMemberKind.DateTimeNow;
                 if (string.Equals(methodName, "get_UtcNow", StringComparison.Ordinal))
                     return WallClockMemberKind.DateTimeUtcNow;
+                if (string.Equals(methodName, "get_Today", StringComparison.Ordinal))
+                    return WallClockMemberKind.DateTimeToday;
                 return WallClockMemberKind.None;
             }
 

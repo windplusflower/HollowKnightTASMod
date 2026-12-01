@@ -492,6 +492,35 @@ static int test_schedule_groups_completion_and_reuse(void)
     return 0;
 }
 
+static void __cdecl impl_complete_and_reuse_same_group_and_version(void *fence, int mode)
+{
+    impl_complete_clear(fence, mode);
+    g_pool_group.version = 6; /* gen = 8 (same group address and same version) */
+    dn_job_CreateGroup(g_queue, 1, NULL);
+}
+
+static int test_complete_does_not_retire_reused_lineage_same_address_and_version(void)
+{
+    reset_state();
+    mock_orig_CreateGroup = impl_create_group;
+    mock_orig_Complete = impl_complete_and_reuse_same_group_and_version;
+
+    g_main_thread.director_depth = 1;
+    g_main_thread.depth = 1;
+    g_pool_group.version = 6; /* gen = 8 */
+    CHECK(dn_job_CreateGroup(g_queue, 1, NULL) == &g_pool_group && g_dn_lineage_count == 1);
+    hktas_dn_lineage *first = g_dn_lineages;
+    uint64_t first_serial = first->serial;
+
+    mock_fence fence = { &g_pool_group, 8, 0 };
+    dn_job_Complete(&fence, 0);
+    CHECK(g_dn_fault == 0 && g_dn_lineage_count == 1 && g_dn_lineages != NULL);
+    CHECK(g_dn_lineages->serial != first_serial && g_dn_lineages->group == &g_pool_group);
+
+    puts("PASS test_complete_does_not_retire_reused_lineage_same_address_and_version");
+    return 0;
+}
+
 int main(void)
 {
     (void)dn_job_Schedule;
@@ -503,6 +532,7 @@ int main(void)
     if (test_in_flight_exec_tail_superseded_not_freed()) return 1;
     if (test_director_reuse_same_generation_and_strict_checks()) return 1;
     if (test_schedule_groups_completion_and_reuse()) return 1;
+    if (test_complete_does_not_retire_reused_lineage_same_address_and_version()) return 1;
     FlsFree(g_dn_fls);
     puts("ALL ResidentDirectorLineageHarness CHECKS PASSED");
     return 0;

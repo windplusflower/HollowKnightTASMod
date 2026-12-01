@@ -13,7 +13,8 @@ namespace HollowKnightTAS.Core.Tests.Movie
         public void RealtimeUsesFixed1970EpochAndPreservesTimerIntervals()
         {
             var localOrigin = ModWallClock.LocalNow(0);
-            Assert.AreEqual(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Local), localOrigin);
+            Assert.AreEqual(ModWallClock.Origin, localOrigin);
+            Assert.AreEqual(ModWallClock.UtcOrigin, localOrigin.ToUniversalTime());
             Assert.AreEqual(DateTimeKind.Local, localOrigin.Kind);
             Assert.AreEqual(1000d, (ModWallClock.LocalNow(11.25) - ModWallClock.LocalNow(10.25)).TotalMilliseconds);
             Assert.AreEqual(1L, (ModWallClock.LocalNow(0.0000001) - localOrigin).Ticks);
@@ -26,7 +27,11 @@ namespace HollowKnightTAS.Core.Tests.Movie
 
             var localOffsetOrigin = ModWallClock.LocalOffsetNow(0);
             Assert.AreEqual(localOrigin, localOffsetOrigin.DateTime);
-            Assert.AreEqual(TimeZoneInfo.Local.GetUtcOffset(localOrigin), localOffsetOrigin.Offset);
+            Assert.AreEqual(TimeZoneInfo.Local.GetUtcOffset(utcOrigin), localOffsetOrigin.Offset);
+            Assert.AreEqual(0L, localOffsetOrigin.ToUnixTimeSeconds());
+            Assert.AreEqual(
+                ModWallClock.UtcOffsetNow(123.5).ToUnixTimeSeconds(),
+                ModWallClock.LocalOffsetNow(123.5).ToUnixTimeSeconds());
             Assert.AreEqual(1000d, (ModWallClock.LocalOffsetNow(11.25) - ModWallClock.LocalOffsetNow(10.25)).TotalMilliseconds);
             Assert.AreEqual(1L, (ModWallClock.LocalOffsetNow(0.0000001) - localOffsetOrigin).Ticks);
 
@@ -59,6 +64,14 @@ namespace HollowKnightTAS.Core.Tests.Movie
                 "ImmortalLight", Path.Combine(root, "ImmortalLight", "ImmortalLight.dll"), root));
             Assert.IsTrue(ModWallClockFilter.IsThirdPartyModAssembly(
                 "CustomKnight", Path.Combine(root, "CustomKnight", "CustomKnight.dll"), root));
+            foreach (var allowedPrefixMod in new[]
+            {
+                "MonoCustomMod", "SystemHelperMod", "UnityCustomMod", "ModdingExtra", "NewtonsoftHelper"
+            })
+            {
+                Assert.IsTrue(ModWallClockFilter.IsThirdPartyModAssembly(
+                    allowedPrefixMod, Path.Combine(root, allowedPrefixMod, allowedPrefixMod + ".dll"), root), allowedPrefixMod);
+            }
 
             Assert.IsFalse(ModWallClockFilter.IsThirdPartyModAssembly(
                 "HollowKnightTAS", Path.Combine(root, "HollowKnightTAS", "HollowKnightTAS.dll"), root));
@@ -72,8 +85,8 @@ namespace HollowKnightTAS.Core.Tests.Movie
             foreach (var excluded in new[]
             {
                 "mscorlib", "netstandard", "System.Core", "Microsoft.CSharp", "Mono.Cecil",
-                "UnityEngine.CoreModule", "PlayMaker", "Assembly-CSharp", "Modding.Utils",
-                "MMHOOK_Assembly-CSharp", "0Harmony", "Newtonsoft.Json", "HollowKnightTAS.Core"
+                "UnityEngine", "UnityEngine.CoreModule", "PlayMaker", "Assembly-CSharp", "Assembly-CSharp-firstpass",
+                "Modding.Utils", "MMHOOK_Assembly-CSharp", "0Harmony", "Newtonsoft.Json", "HollowKnightTAS.Core"
             })
             {
                 Assert.IsFalse(ModWallClockFilter.IsThirdPartyModAssembly(
@@ -88,13 +101,13 @@ namespace HollowKnightTAS.Core.Tests.Movie
                 ModWallClockFilter.MatchWallClockMember("System.DateTime", "get_Now"));
             Assert.AreEqual(WallClockMemberKind.DateTimeUtcNow,
                 ModWallClockFilter.MatchWallClockMember("System.DateTime", "get_UtcNow"));
+            Assert.AreEqual(WallClockMemberKind.DateTimeToday,
+                ModWallClockFilter.MatchWallClockMember("System.DateTime", "get_Today"));
             Assert.AreEqual(WallClockMemberKind.DateTimeOffsetNow,
                 ModWallClockFilter.MatchWallClockMember("System.DateTimeOffset", "get_Now"));
             Assert.AreEqual(WallClockMemberKind.DateTimeOffsetUtcNow,
                 ModWallClockFilter.MatchWallClockMember("System.DateTimeOffset", "get_UtcNow"));
 
-            Assert.AreEqual(WallClockMemberKind.None,
-                ModWallClockFilter.MatchWallClockMember("System.DateTime", "get_Today"));
             Assert.AreEqual(WallClockMemberKind.None,
                 ModWallClockFilter.MatchWallClockMember("System.Diagnostics.Stopwatch", "GetTimestamp"));
         }

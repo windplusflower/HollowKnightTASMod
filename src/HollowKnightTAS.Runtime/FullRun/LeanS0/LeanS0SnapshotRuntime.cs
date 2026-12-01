@@ -328,16 +328,31 @@ namespace HollowKnightTAS.Runtime.FullRun
             return dto;
         }
 
-        private static bool TryCaptureBossSetupDelegate(Delegate setup, LeanS0BossSequenceState dto, int depth)
+        private sealed class ReferenceEqualityComparer : IEqualityComparer<object>
+        {
+            public static readonly ReferenceEqualityComparer Instance = new ReferenceEqualityComparer();
+
+            public new bool Equals(object? x, object? y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
+
+        private static bool TryCaptureBossSetupDelegate(
+            Delegate setup,
+            LeanS0BossSequenceState dto,
+            int depth,
+            HashSet<object>? visited = null)
         {
             if (depth > 3)
             {
                 return false;
             }
 
+            visited ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
+
             foreach (Delegate item in setup.GetInvocationList())
             {
-                if (item == null)
+                if (item == null || !visited.Add(item))
                 {
                     continue;
                 }
@@ -388,14 +403,13 @@ namespace HollowKnightTAS.Runtime.FullRun
                     return true;
                 }
 
-                if (item.Target != null && depth < 3)
+                if (item.Target != null && depth < 3 && visited.Add(item.Target))
                 {
                     foreach (FieldInfo field in item.Target.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                     {
                         if (typeof(Delegate).IsAssignableFrom(field.FieldType)
                             && field.GetValue(item.Target) is Delegate inner
-                            && !ReferenceEquals(inner, item)
-                            && TryCaptureBossSetupDelegate(inner, dto, depth + 1))
+                            && TryCaptureBossSetupDelegate(inner, dto, depth + 1, visited))
                         {
                             return true;
                         }
@@ -917,16 +931,17 @@ namespace HollowKnightTAS.Runtime.FullRun
                     ? new Vector2(state.RbVelocity[0], state.RbVelocity[1])
                     : Vector2.zero;
             }
-            // Normal scene transitions carry the persistent HeroBox's current shape.
-            float height = state.HurtboxHeight!.Value;
-            float offsetY = state.HurtboxOffsetY!.Value;
-            Vector2 size = hurtbox.size;
-            Vector2 offset = hurtbox.offset;
-            if (size.y != height)
-                hurtbox.size = new Vector2(size.x, height);
-            if (offset.y != offsetY)
-                hurtbox.offset = new Vector2(offset.x, offsetY);
-            Physics2D.SyncTransforms();
+            // Normal scene transitions carry the persistent HeroBox's current shape; legacy v1 packets omit it.
+            if (state.HurtboxHeight is float height && state.HurtboxOffsetY is float offsetY)
+            {
+                Vector2 size = hurtbox.size;
+                Vector2 offset = hurtbox.offset;
+                if (size.y != height)
+                    hurtbox.size = new Vector2(size.x, height);
+                if (offset.y != offsetY)
+                    hurtbox.offset = new Vector2(offset.x, offsetY);
+                Physics2D.SyncTransforms();
+            }
 
             HcExitedSuperDashing.SetValue(hero, state.ExitedSuperDashing);
             HcExitedQuake.SetValue(hero, state.ExitedQuake);

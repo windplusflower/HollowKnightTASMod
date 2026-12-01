@@ -30,7 +30,7 @@ namespace HollowKnightTAS.ClockPayload
         private readonly List<string> hookedSummaries = new List<string>();
         private readonly uint engineThread;
         private readonly string? modsRootDirectory;
-        private readonly bool supported;
+        private volatile bool supported;
         private int hookedMethodCount;
         private int hookedCallSiteCount;
         private int wallClockReads;
@@ -298,11 +298,44 @@ namespace HollowKnightTAS.ClockPayload
             }
             catch
             {
-                // Retry with generic type/method context if the token belongs to a generic type/method.
+                // Retry with declared member token lookup / generic type context if the token belongs to a generic type/method.
                 var sep = displayName.IndexOf("::", StringComparison.Ordinal);
                 if (sep <= 0) return null;
                 var typeName = displayName.Substring(0, sep).Replace('/', '+');
                 var runtimeType = assembly.GetType(typeName, throwOnError: false);
+                if (runtimeType == null)
+                {
+                    try
+                    {
+                        runtimeType = runtimeModule.GetTypes()
+                            .FirstOrDefault(t => string.Equals(t.FullName, typeName, StringComparison.Ordinal));
+                    }
+                    catch (ReflectionTypeLoadException ex)
+                    {
+                        runtimeType = ex.Types
+                            .FirstOrDefault(t => t != null && string.Equals(t.FullName, typeName, StringComparison.Ordinal));
+                    }
+                    catch
+                    {
+                        runtimeType = null;
+                    }
+                }
+
+                if (runtimeType != null)
+                {
+                    const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+                    foreach (var method in runtimeType.GetMethods(flags))
+                    {
+                        if (method.MetadataToken == metadataToken)
+                            return method;
+                    }
+                    foreach (var ctor in runtimeType.GetConstructors(flags))
+                    {
+                        if (ctor.MetadataToken == metadataToken)
+                            return ctor;
+                    }
+                }
+
                 var typeArgs = runtimeType != null && runtimeType.IsGenericTypeDefinition
                     ? runtimeType.GetGenericArguments()
                     : Type.EmptyTypes;
@@ -342,6 +375,9 @@ namespace HollowKnightTAS.ClockPayload
                         break;
                     case WallClockMemberKind.DateTimeOffsetUtcNow:
                         cursor.EmitDelegate<Func<DateTimeOffset>>(ReadUtcOffsetNow);
+                        break;
+                    case WallClockMemberKind.DateTimeToday:
+                        cursor.EmitDelegate<Func<DateTime>>(ReadLocalToday);
                         break;
                 }
                 calls++;
@@ -383,6 +419,13 @@ namespace HollowKnightTAS.ClockPayload
             if (!OnEngineThread()) return DateTimeOffset.UtcNow;
             Interlocked.Increment(ref wallClockReads);
             return ModWallClock.UtcOffsetNow(Time.realtimeSinceStartupAsDouble);
+        }
+
+        private DateTime ReadLocalToday()
+        {
+            if (!OnEngineThread()) return DateTime.Today;
+            Interlocked.Increment(ref wallClockReads);
+            return ModWallClock.LocalNow(Time.realtimeSinceStartupAsDouble).Date;
         }
 
         internal void Verify()

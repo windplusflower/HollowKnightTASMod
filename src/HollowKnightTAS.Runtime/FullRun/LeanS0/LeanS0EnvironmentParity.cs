@@ -170,7 +170,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             NormalizeTimeControllerAtBoundary();
             if (hero != null)
             {
-                StopSceneLocalEffect(hero.heroDeathPrefab);
+                StopHeroTransientEffect(hero.heroDeathPrefab);
             }
             receipt.ResetObjectPoolInstances = ResetObjectPoolToCleanInitialState(hero);
             receipt.SweptStaleITweens += LeanS0Gate.SweepStaleITweens();
@@ -200,16 +200,40 @@ namespace HollowKnightTAS.Runtime.FullRun
             }
         }
 
-        private static void StopSceneLocalEffect(GameObject? effect)
+        private static void StopHeroTransientEffect(GameObject? effect)
         {
             if (effect == null || !effect.scene.IsValid() || !effect.activeSelf)
             {
                 return;
             }
 
+            // Stop active iTweens and FSMs before deactivating so SweepStaleITweens and future activations see clean state.
+            iTween.Stop(effect, true);
+            foreach (iTween tween in effect.GetComponentsInChildren<iTween>(true))
+            {
+                if (tween != null)
+                {
+                    UnityEngine.Object.Destroy(tween);
+                }
+            }
+            foreach (iTweenFSMEvents ev in effect.GetComponentsInChildren<iTweenFSMEvents>(true))
+            {
+                if (ev != null)
+                {
+                    UnityEngine.Object.Destroy(ev);
+                }
+            }
+            foreach (PlayMakerFSM fsm in effect.GetComponentsInChildren<PlayMakerFSM>(true))
+            {
+                if (fsm != null && fsm.Fsm != null && fsm.Fsm.Initialized)
+                {
+                    fsm.Fsm.Stop();
+                }
+            }
+
             SilenceAndClearEffects(effect);
             effect.SetActive(false);
-            Modding.Logger.LogDebug("[HKTAS] Stopped a scene-local effect before restoring component lifecycles at S0.");
+            Modding.Logger.LogDebug("[HKTAS] Stopped a persistent hero transient effect before restoring component lifecycles at S0.");
         }
 
         private static void NormalizeTimeControllerAtBoundary()

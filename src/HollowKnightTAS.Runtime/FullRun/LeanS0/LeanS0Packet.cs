@@ -400,6 +400,7 @@ namespace HollowKnightTAS.Runtime.FullRun
     public static class LeanS0PacketCodec
     {
         public const string SchemaVersion = "lean-s0-packet-v2";
+        public const string LegacySchemaVersionV1 = "lean-s0-packet-v1";
         private static readonly byte[] MagicBytes = { (byte)'L', (byte)'N', (byte)'S', (byte)'0' };
         private const int BinaryFormatVersion = 1;
         private const int HeaderBytes = 4 + 4 + 4 + 32; // Magic(4) + Version(4) + CompressedLength(4) + Sha256(32)
@@ -545,7 +546,9 @@ namespace HollowKnightTAS.Runtime.FullRun
             {
                 throw new InvalidDataException("LeanS0Packet is null.");
             }
-            if (!string.Equals(packet.Schema, SchemaVersion, StringComparison.Ordinal))
+            bool isV2 = string.Equals(packet.Schema, SchemaVersion, StringComparison.Ordinal);
+            bool isV1 = string.Equals(packet.Schema, LegacySchemaVersionV1, StringComparison.Ordinal);
+            if (!isV2 && !isV1)
             {
                 throw new InvalidDataException($"Unsupported LeanS0 packet schema: '{packet.Schema}'.");
             }
@@ -678,10 +681,30 @@ namespace HollowKnightTAS.Runtime.FullRun
             {
                 throw new InvalidDataException("LeanS0 C7_HeroController spatial array dimensions are invalid.");
             }
-            if (!(packet.C7_HeroController.HurtboxHeight is float height) || height < 0f || float.IsNaN(height) || float.IsInfinity(height)
-                || !(packet.C7_HeroController.HurtboxOffsetY is float offsetY) || float.IsNaN(offsetY) || float.IsInfinity(offsetY))
+            float? heightValue = packet.C7_HeroController.HurtboxHeight;
+            float? offsetYValue = packet.C7_HeroController.HurtboxOffsetY;
+            if (isV2)
             {
-                throw new InvalidDataException("LeanS0 C7_HeroController hurtbox height and vertical offset are missing or invalid.");
+                if (!(heightValue is float height) || height < 0f || float.IsNaN(height) || float.IsInfinity(height)
+                    || !(offsetYValue is float offsetY) || float.IsNaN(offsetY) || float.IsInfinity(offsetY))
+                {
+                    throw new InvalidDataException("LeanS0 C7_HeroController hurtbox height and vertical offset are missing or invalid.");
+                }
+            }
+            else
+            {
+                if (heightValue.HasValue != offsetYValue.HasValue)
+                {
+                    throw new InvalidDataException("LeanS0 C7_HeroController hurtbox height and vertical offset must both be present or both be null in v1 packets.");
+                }
+                if (heightValue is float height && (height < 0f || float.IsNaN(height) || float.IsInfinity(height)))
+                {
+                    throw new InvalidDataException("LeanS0 C7_HeroController hurtbox height is invalid.");
+                }
+                if (offsetYValue is float offsetY && (float.IsNaN(offsetY) || float.IsInfinity(offsetY)))
+                {
+                    throw new InvalidDataException("LeanS0 C7_HeroController hurtbox vertical offset is invalid.");
+                }
             }
             if (packet.C12_ControlPlane.MovieFrame < 0 || packet.C12_ControlPlane.NativeFrame < 0
                 || packet.C12_ControlPlane.ConsumedSamples < 0 || packet.C12_ControlPlane.SkippedLoadingFrames < 0)

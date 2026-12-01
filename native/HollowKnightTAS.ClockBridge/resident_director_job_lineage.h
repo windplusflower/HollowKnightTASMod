@@ -52,17 +52,6 @@ static hktas_dn_lineage *hktas_dn_find_lineage_by_handle_locked(void *group,DWOR
         if(g->group==group && (DWORD)g->generation==version) return g;
     return NULL;
 }
-static BOOL hktas_dn_supersede_group_locked(void *queue,void *group,uint64_t next)
-{
-    for(hktas_dn_lineage *g=g_dn_lineages;g;g=g->next) if(g->queue==queue && g->group==group) {
-        /* Native completion can precede return of the last Exec tail. A
-         * real new publication may legally reuse this allocation already. */
-        if(next==g->generation) continue;
-        if(next<g->generation) return FALSE;
-        g->superseded=TRUE;g->successor=next;
-    }
-    return TRUE;
-}
 static BOOL hktas_dn_reclaim_or_supersede_group_locked(void *queue,void *group,uint64_t next)
 {
     for(hktas_dn_lineage *g=g_dn_lineages,*next_g;g;g=next_g) {
@@ -190,7 +179,7 @@ static void* __cdecl dn_job_CreateGroup(void *queue,unsigned count,void *depende
         }
         return group;
     }
-    hktas_dn_enter(DN_job_CreateGroup);
+    if(!hktas_dn_enter(DN_job_CreateGroup)) return NULL;
     void *group=original(queue,count,dependency);
     AcquireSRWLockExclusive(&g_dn_lock);BYTE body[48];
     if(!group || !hktas_dn_read((uintptr_t)group,body,48) || hktas_dn_u32(body+16)!=count || hktas_dn_ptr(body+32)
@@ -219,7 +208,7 @@ static void __cdecl dn_job_ScheduleGroups(void *queue,void *first,void *last)
         unsigned count=hktas_dn_u32(body+16)&0x7fffffffu;
         if(hktas_dn_ptr(body+32) && count) --count;
         uint64_t generation=hktas_dn_u64(body+8)+2;
-        if(!hktas_dn_supersede_group_locked(queue,(void*)group,generation)) {hktas_dn_reject_locked(42);return;}
+        if(!hktas_dn_reclaim_or_supersede_group_locked(queue,(void*)group,generation)) {hktas_dn_reject_locked(39);return;}
         hktas_dn_lineage *g=hktas_dn_find_cohort(queue,(void*)group,generation);
         if(g) {
             if(g->published || g->publisher_refs || !hktas_dn_assemble_lineage_locked(g,body,count)) {hktas_dn_reject_locked(42);return;}
@@ -232,7 +221,8 @@ static void __cdecl dn_job_ScheduleGroups(void *queue,void *first,void *last)
         if(group==(uintptr_t)last || !hktas_dn_read(next_node+8,&group,8) || !group) {hktas_dn_reject_locked(42);return;}
     }
     if(!bound) {ReleaseSRWLockExclusive(&g_dn_lock);original(queue,first,last);return;}
-    hktas_dn_enter_locked(DN_job_ScheduleGroups,TRUE);original(queue,first,last);
+    if(!hktas_dn_enter_locked(DN_job_ScheduleGroups,TRUE)) return;
+    original(queue,first,last);
     AcquireSRWLockExclusive(&g_dn_lock);
     for(hktas_dn_lineage *g=g_dn_lineages,*next;g;g=next) {
         next=g->next;if(g->batch_cookie!=&cookie) continue;

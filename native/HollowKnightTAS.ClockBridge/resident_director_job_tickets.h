@@ -86,7 +86,7 @@ static void __cdecl dn_job_Schedule(void *fence,hktas_dn_job_fn callback,void *d
     if((BYTE*)(void*)callback!=g_dn_base+hktas_de_entries[HKTAS_DE_job_PrepareFrame].rva) {
         original(fence,callback,data,count,done,priority);return;
     }
-    hktas_dn_enter(DN_job_Schedule);
+    if(!hktas_dn_enter(DN_job_Schedule)) return;
     AcquireSRWLockExclusive(&g_dn_lock);
     hktas_dn_thread *owner=(hktas_dn_thread*)FlsGetValue(g_dn_fls);BYTE before[16];
     if(!owner || !owner->director_depth || !fence || !data || count<1 || (unsigned)count>HKTAS_DN_LIMIT-g_dn_job_rows
@@ -121,7 +121,7 @@ static void __cdecl dn_job_PrepareFrame(void *data,unsigned index)
         hktas_dn_reject_locked(33);return;
     }
     t->rows[index].state=2;++g_dn_job_started;
-    hktas_dn_enter_locked(DN_job_PrepareFrame,TRUE);
+    if(!hktas_dn_enter_locked(DN_job_PrepareFrame,TRUE)) return;
     ((prepare_fn)(void*)hktas_de_original_job_PrepareFrame)(data,index);
     AcquireSRWLockExclusive(&g_dn_lock);
     if(thread->executing!=scope || hktas_dn_job_by_data(data)!=t || t->rows[index].state!=2) {hktas_dn_reject_locked(34);return;}
@@ -159,7 +159,7 @@ static void* __cdecl dn_job_Group(void *queue,void *out,void *group,int priority
         cursor=hktas_dn_ptr(job);
     }
     if(hktas_dn_u64(body+8)>UINT64_MAX-2u
-        || !hktas_dn_supersede_group_locked(queue,group,hktas_dn_u64(body+8)+2)) {hktas_dn_reject_locked(37);return NULL;}
+        || !hktas_dn_reclaim_or_supersede_group_locked(queue,group,hktas_dn_u64(body+8)+2)) {hktas_dn_reject_locked(37);return NULL;}
     if(!matches) {
         hktas_dn_lineage *family=hktas_dn_find_cohort(queue,group,hktas_dn_u64(body+8)+2);
         if(!family && (!owner || !owner->director_depth)) {ReleaseSRWLockExclusive(&g_dn_lock);return original(queue,out,group,priority,inline_mode);}
@@ -168,7 +168,8 @@ static void* __cdecl dn_job_Group(void *queue,void *out,void *group,int priority
             if(!family) return NULL;
         }
         else if(family->published || !hktas_dn_assemble_lineage_locked(family,body,count)) {hktas_dn_reject_locked(39);return NULL;}
-        ++family->publisher_refs;hktas_dn_enter_locked(DN_job_Group,TRUE);
+        ++family->publisher_refs;
+        if(!hktas_dn_enter_locked(DN_job_Group,TRUE)) return NULL;
         void *result=original(queue,out,group,priority,inline_mode);
         AcquireSRWLockExclusive(&g_dn_lock);BYTE issued[16];
         if(result!=out || !hktas_dn_read((uintptr_t)out,issued,16) || hktas_dn_ptr(issued)!=(uintptr_t)group
@@ -177,7 +178,7 @@ static void* __cdecl dn_job_Group(void *queue,void *out,void *group,int priority
     }
     if(matches!=t->count || cursor!=last) {hktas_dn_reject_locked(37);return NULL;}
     t->group=group;t->queue=queue;t->generation=hktas_dn_u64(body+8)+2u;t->version=(DWORD)t->generation;
-    hktas_dn_enter_locked(DN_job_Group,TRUE);
+    if(!hktas_dn_enter_locked(DN_job_Group,TRUE)) return NULL;
     void *result=original(queue,out,group,priority,inline_mode);
     AcquireSRWLockExclusive(&g_dn_lock);BYTE issued[16];
     if(result!=out || !hktas_dn_read((uintptr_t)out,issued,16) || hktas_dn_ptr(issued)!=(uintptr_t)group || hktas_dn_u32(issued+8)!=t->version) {
@@ -200,7 +201,8 @@ static int __cdecl dn_job_Exec(void *queue,void *job,uint64_t generation,int dec
         || !(bits&0x20000000u) || index>=t->count || t->rows[index].state || t->rows[index].native_job!=(uintptr_t)job) {
         hktas_dn_reject_locked(38);return 0;
     }
-    t->rows[index].state=1;hktas_dn_enter_locked(DN_job_Exec,TRUE);
+    t->rows[index].state=1;
+    if(!hktas_dn_enter_locked(DN_job_Exec,TRUE)) return 0;
     hktas_dn_thread *thread=(hktas_dn_thread*)FlsGetValue(g_dn_fls);
     hktas_dn_invocation scope={t,index,thread->executing};thread->executing=&scope;
     int result=original(queue,job,generation,decrement,inline_mode);
@@ -225,6 +227,7 @@ static void __cdecl dn_job_Complete(void *fence,int mode)
         }
         hktas_dn_lineage *match=group ? hktas_dn_find_lineage_by_handle_locked(group,version) : NULL;
         if(!match) {ReleaseSRWLockExclusive(&g_dn_lock);original(fence,mode);return;}
+        uint64_t match_serial=match->serial;
         if(!hktas_dn_enter_locked(DN_job_Complete,TRUE)) return;
         original(fence,mode);
         AcquireSRWLockExclusive(&g_dn_lock);BYTE after[16];
@@ -232,7 +235,7 @@ static void __cdecl dn_job_Complete(void *fence,int mode)
             hktas_dn_reject_locked(36);return;
         }
         hktas_dn_lineage *still=hktas_dn_find_lineage_by_handle_locked(group,version);
-        if(still && still->entered==still->returned && !still->publisher_refs
+        if(still==match && still->serial==match_serial && still->entered==still->returned && !still->publisher_refs
             && !hktas_dn_lineage_unlink_retire_locked(still)) {
             hktas_dn_reject_locked(40);return;
         }
@@ -243,7 +246,8 @@ static void __cdecl dn_job_Complete(void *fence,int mode)
         || !hktas_dn_read((uintptr_t)fence,before,16) || (void*)hktas_dn_ptr(before)!=t->group || hktas_dn_u32(before+8)!=t->version) {
         hktas_dn_reject_locked(35);return;
     }
-    t->completing=TRUE;hktas_dn_enter_locked(DN_job_Complete,TRUE);
+    t->completing=TRUE;
+    if(!hktas_dn_enter_locked(DN_job_Complete,TRUE)) return;
     original(fence,mode);
     AcquireSRWLockExclusive(&g_dn_lock);BYTE after[16];
     /* CompleteFenceInternal waits on the issued JobGroupID and clears both

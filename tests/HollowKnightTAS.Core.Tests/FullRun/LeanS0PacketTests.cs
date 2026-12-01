@@ -211,15 +211,29 @@ namespace HollowKnightTAS.Core.Tests.FullRun
         }
 
         [TestMethod]
-        public void DeserializeJson_RejectsLegacyPacketWithoutHurtboxState()
+        public void DeserializeJson_AcceptsLegacyV1PacketWithoutHurtboxState()
         {
             var legacy = Newtonsoft.Json.Linq.JObject.Parse(LeanS0PacketCodec.SerializeJson(CreateSamplePacket()));
-            legacy[nameof(LeanS0Packet.Schema)] = "lean-s0-packet-v1";
+            legacy[nameof(LeanS0Packet.Schema)] = LeanS0PacketCodec.LegacySchemaVersionV1;
             var hero = (Newtonsoft.Json.Linq.JObject)legacy[nameof(LeanS0Packet.C7_HeroController)]!;
             hero.Remove(nameof(LeanS0HeroControllerState.HurtboxHeight));
             hero.Remove(nameof(LeanS0HeroControllerState.HurtboxOffsetY));
 
-            Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.DeserializeJson(legacy.ToString()));
+            LeanS0Packet decoded = LeanS0PacketCodec.DeserializeJson(legacy.ToString());
+            Assert.AreEqual(LeanS0PacketCodec.LegacySchemaVersionV1, decoded.Schema);
+            Assert.IsNull(decoded.C7_HeroController.HurtboxHeight);
+            Assert.IsNull(decoded.C7_HeroController.HurtboxOffsetY);
+        }
+
+        [TestMethod]
+        public void DeserializeJson_RejectsV2PacketWithoutHurtboxState()
+        {
+            var v2 = Newtonsoft.Json.Linq.JObject.Parse(LeanS0PacketCodec.SerializeJson(CreateSamplePacket()));
+            var hero = (Newtonsoft.Json.Linq.JObject)v2[nameof(LeanS0Packet.C7_HeroController)]!;
+            hero.Remove(nameof(LeanS0HeroControllerState.HurtboxHeight));
+            hero.Remove(nameof(LeanS0HeroControllerState.HurtboxOffsetY));
+
+            Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.DeserializeJson(v2.ToString()));
         }
 
         [TestMethod]

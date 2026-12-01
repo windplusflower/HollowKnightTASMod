@@ -131,10 +131,12 @@ namespace HollowKnightTAS.Core.Tests.FullRun
                 nearBench = true,
                 inWalkZone = true
             };
+            hero.controlReqlinquished = true;
 
             var receipt = new LeanS0GateReceipt();
             LeanS0Gate.NormalizeHeroController(hero, receipt);
 
+            Assert.IsFalse(hero.controlReqlinquished);
             Assert.IsTrue(hero.cState.facingRight);
             Assert.IsTrue(hero.cState.transitioning);
             Assert.IsFalse(hero.cState.falling);

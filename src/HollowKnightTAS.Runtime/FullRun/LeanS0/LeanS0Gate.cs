@@ -124,6 +124,10 @@ namespace HollowKnightTAS.Runtime.FullRun
             "attackDuration",
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
+        private static readonly PropertyInfo? HeroAnimControlEnabledProperty = typeof(HeroAnimationController).GetProperty(
+            "controlEnabled",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
         private static readonly FieldInfo? InvPulseNormalColorField = typeof(InvulnerablePulse).GetField("normalColor", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
         private static readonly FieldInfo? InvPulseSpriteField = typeof(InvulnerablePulse).GetField("sprite", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
         private static readonly FieldInfo? InvPulsePulsingField = typeof(InvulnerablePulse).GetField("pulsing", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -343,6 +347,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             hero.wallSlidingL = false;
             hero.wallSlidingR = false;
             hero.wallLocked = false;
+            hero.controlReqlinquished = false;
             for (int i = 0; i < TransientHeroResetFields.Length; i++)
             {
                 TransientHeroResetFields[i].Field?.SetValue(hero, TransientHeroResetFields[i].ZeroValue);
@@ -365,8 +370,37 @@ namespace HollowKnightTAS.Runtime.FullRun
 
             if (checkUnityLifetime)
             {
+                NormalizeHeroDeathRecoveryState(hero);
                 NormalizeHeroPulseAndFlash(hero);
             }
+        }
+
+        private static void NormalizeHeroDeathRecoveryState(HeroController hero)
+        {
+            MeshRenderer? meshRenderer = hero.GetComponent<MeshRenderer>();
+            if (meshRenderer != null && !meshRenderer.enabled)
+            {
+                meshRenderer.enabled = true;
+            }
+
+            HeroAnimationController? animCtrl = hero.GetComponent<HeroAnimationController>();
+            if (animCtrl != null && !animCtrl.controlEnabled)
+            {
+                HeroAnimControlEnabledProperty?.SetValue(animCtrl, true);
+            }
+
+            Rigidbody2D? rb2d = hero.GetComponent<Rigidbody2D>();
+            if (rb2d != null && rb2d.isKinematic)
+            {
+                rb2d.isKinematic = false;
+            }
+
+            if (hero.gameObject.layer != 9)
+            {
+                hero.gameObject.layer = 9;
+            }
+
+            HeroBox.inactive = false;
         }
 
         private static void NormalizeHeroPulseAndFlash(HeroController hero)
