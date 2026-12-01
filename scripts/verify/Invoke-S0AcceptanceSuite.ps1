@@ -21,7 +21,8 @@ param(
     [int] $ChainRestoreSeed = 1337,
     [string] $OutputDirectory = '',
     [string] $InstallDirectory = '',
-    [string[]] $KeepMods = @()
+    [string[]] $KeepMods = @(),
+    [switch] $RestoreBackup
 )
 
 $ErrorActionPreference = 'Stop'
@@ -348,16 +349,28 @@ finally {
         Write-Warning "Game process remains running (PIDs: $(($remainingGame | Select-Object -ExpandProperty Id) -join ', ')); skipping installation restore to avoid corrupting active files."
     } else {
         Restore-OtherMods
-        foreach ($item in $managedTargets) {
-            Copy-Item -LiteralPath (Join-Path $backup $item.backupName) -Destination $item.destination -Force
-        }
-        Copy-Item -LiteralPath (Join-Path $backup 'companion.manifest.json') -Destination (Join-Path $install 'companion.manifest.json') -Force
         foreach ($name in $hostFiles) {
             Move-ToRecycleBin (Join-Path $companion $name)
         }
-        & dotnet $bundleTool verify $publicKey $install (Join-Path $install 'companion.manifest.json')
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Final installation signature verification failed after restore!"
+        if ($RestoreBackup) {
+            foreach ($item in $managedTargets) {
+                Copy-Item -LiteralPath (Join-Path $backup $item.backupName) -Destination $item.destination -Force
+            }
+            Copy-Item -LiteralPath (Join-Path $backup 'companion.manifest.json') -Destination (Join-Path $install 'companion.manifest.json') -Force
+            & dotnet $bundleTool verify $publicKey $install (Join-Path $install 'companion.manifest.json')
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "Final installation signature verification failed after restore!"
+            }
+        } else {
+            & dotnet $bundleTool sign $privateKey $install (Join-Path $install 'companion.manifest.json')
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "Final installation re-signing failed after removing test harness!"
+            } else {
+                & dotnet $bundleTool verify $publicKey $install (Join-Path $install 'companion.manifest.json')
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "Final installation signature verification failed!"
+                }
+            }
         }
     }
 
