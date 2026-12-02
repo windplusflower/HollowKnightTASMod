@@ -394,7 +394,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                 var overlapEnd = Math.Min(end, runEnd);
                 if (overlapEnd > overlapStart)
                     runs.Add(new NativeFrameRun(overlapEnd - overlapStart,
-                        run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp));
+                        run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp, run.HeroStats));
                 position = runEnd;
                 if (position >= end) break;
             }

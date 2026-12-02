@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Windows.Input;
 using HollowKnightTAS.Companion.Services;
 using HollowKnightTAS.Core.Input;
@@ -61,6 +62,94 @@ namespace HollowKnightTAS.Companion.ViewModels
                 return true;
             }
             catch (Exception ex) { GridStatus = ex.Message; return false; }
+        }
+
+        public bool TrySetGridHeroStats(long frame, FrameHeroStats? heroStats)
+            => TrySetGridHeroStats(frame, heroStats, withinGridOperation: false);
+
+        internal bool TrySetGridHeroStats(long frame, FrameHeroStats? heroStats, bool withinGridOperation)
+        {
+            try
+            {
+                var movie = GridAny().V2Document ?? throw new InvalidOperationException("小骑士属性修改仅支持 Movie v2。");
+                var candidate = MovieV2RangeEditor.SetHeroStats(movie, frame, heroStats);
+                if (new MovieV2Codec().WriteCanonical(candidate) == MovieText) return true;
+                GridStart = frame.ToString(CultureInfo.InvariantCulture);
+                GridCount = "1";
+                EditGridDocument(candidate, withinGridOperation);
+                return true;
+            }
+            catch (Exception ex) { GridStatus = ex.Message; return false; }
+        }
+
+        internal static bool TryParseHeroStatsJson(string? json, out FrameHeroStats? heroStats, out string error)
+        {
+            heroStats = null;
+            error = string.Empty;
+            if (string.IsNullOrWhiteSpace(json) || string.Equals(json.Trim(), "null", StringComparison.Ordinal))
+                return true;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                return TryParseHeroStatsJsonElement(doc.RootElement, out heroStats, out error);
+            }
+            catch (JsonException ex)
+            {
+                error = "heroStats JSON 格式无效：" + ex.Message;
+                return false;
+            }
+        }
+
+        internal static bool TryParseHeroStatsJsonElement(JsonElement el, out FrameHeroStats? heroStats, out string error)
+        {
+            heroStats = null;
+            error = string.Empty;
+            if (el.ValueKind == JsonValueKind.Null)
+                return true;
+            if (el.ValueKind != JsonValueKind.Object)
+            {
+                error = "heroStats 必须是 JSON 对象或 null。";
+                return false;
+            }
+
+            int? health = null, maxHealth = null, healthBlue = null,
+                mpCharge = null, mpReserve = null, mpReserveMax = null, geo = null;
+
+            foreach (var prop in el.EnumerateObject())
+            {
+                int? ReadInt()
+                {
+                    if (prop.Value.ValueKind == JsonValueKind.Null) return null;
+                    if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt32(out var val))
+                        return val;
+                    throw new FormatException($"heroStats.{prop.Name} 必须是 32 位整数。");
+                }
+
+                try
+                {
+                    switch (prop.Name)
+                    {
+                        case "health": health = ReadInt(); break;
+                        case "maxHealth": maxHealth = ReadInt(); break;
+                        case "healthBlue": healthBlue = ReadInt(); break;
+                        case "mpCharge": mpCharge = ReadInt(); break;
+                        case "mpReserve": mpReserve = ReadInt(); break;
+                        case "mpReserveMax": mpReserveMax = ReadInt(); break;
+                        case "geo": geo = ReadInt(); break;
+                        default:
+                            error = $"heroStats 包含不支持的字段：{prop.Name}";
+                            return false;
+                    }
+                }
+                catch (FormatException ex)
+                {
+                    error = ex.Message;
+                    return false;
+                }
+            }
+
+            return FrameHeroStats.TryCreate(health, maxHealth, healthBlue, mpCharge, mpReserve, mpReserveMax, geo, out heroStats, out error);
         }
         private long recordingGridNativeFrame = -1;
         public string DefaultFrameRate

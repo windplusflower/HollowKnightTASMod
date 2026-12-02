@@ -2460,6 +2460,96 @@
   "Zh": "未在内置目录中找到该房间，可手动输入门名或留空自动选择。",
   "En": "Room not found in catalog; enter a gate manually or leave blank."
 },
+{
+  "Key": "heroStatsColumn",
+  "Source": "属性 (Stats)",
+  "Zh": "属性 (Stats)",
+  "En": "Hero Stats"
+},
+{
+  "Key": "heroStatsMenu",
+  "Source": "修改当前帧小骑士属性…",
+  "Zh": "修改当前帧小骑士属性…",
+  "En": "Edit frame hero stats…"
+},
+{
+  "Key": "heroStatsDialogTitle",
+  "Source": "修改当前帧小骑士属性",
+  "Zh": "修改当前帧小骑士属性",
+  "En": "Edit frame hero stats"
+},
+{
+  "Key": "heroStatsHint",
+  "Source": "在此帧开始前修改小骑士资源并刷新 HUD。留空字段表示不修改；全部留空并确定可清除。",
+  "Zh": "在此帧开始前修改小骑士资源并刷新 HUD。留空字段表示不修改；全部留空并确定可清除。",
+  "En": "Override Knight resource stats and refresh HUD before this frame. Blank fields are left unchanged; leave all blank and confirm to clear."
+},
+{
+  "Key": "heroStatsHealthLabel",
+  "Source": "血量 (1–11)：",
+  "Zh": "血量 (1–11)：",
+  "En": "Health (1–11):"
+},
+{
+  "Key": "heroStatsMaxHealthLabel",
+  "Source": "血量上限 (1–11)：",
+  "Zh": "血量上限 (1–11)：",
+  "En": "Max Health (1–11):"
+},
+{
+  "Key": "heroStatsHealthBlueLabel",
+  "Source": "蓝血 (0–50)：",
+  "Zh": "蓝血 (0–50)：",
+  "En": "Lifeblood (0–50):"
+},
+{
+  "Key": "heroStatsMpChargeLabel",
+  "Source": "主魂量 (0–99)：",
+  "Zh": "主魂量 (0–99)：",
+  "En": "Soul (0–99):"
+},
+{
+  "Key": "heroStatsMpReserveLabel",
+  "Source": "备用魂量 (0–99)：",
+  "Zh": "备用魂量 (0–99)：",
+  "En": "Reserve Soul (0–99):"
+},
+{
+  "Key": "heroStatsMpReserveMaxLabel",
+  "Source": "备用魂槽上限：",
+  "Zh": "备用魂槽上限：",
+  "En": "Reserve Cap:"
+},
+{
+  "Key": "heroStatsNoChange",
+  "Source": "不修改",
+  "Zh": "不修改",
+  "En": "Unchanged"
+},
+{
+  "Key": "heroStatsGeoLabel",
+  "Source": "吉欧 (0–9999999)：",
+  "Zh": "吉欧 (0–9999999)：",
+  "En": "Geo (0–9999999):"
+},
+{
+  "Key": "heroStatsClear",
+  "Source": "清空全部",
+  "Zh": "清空全部",
+  "En": "Clear all"
+},
+{
+  "Key": "heroStatsInvalidInt",
+  "Source": "所有数值字段必须为整数或留空。",
+  "Zh": "所有数值字段必须为整数或留空。",
+  "En": "All numeric fields must be integers or left blank."
+},
+{
+  "Key": "heroStatsV2",
+  "Source": "小骑士属性修改仅支持 Movie v2。",
+  "Zh": "小骑士属性修改仅支持 Movie v2。",
+  "En": "Hero stats overrides require a Movie v2 sequence."
+},
   {
     "Key": "信息显示",
     "Source": "信息显示",

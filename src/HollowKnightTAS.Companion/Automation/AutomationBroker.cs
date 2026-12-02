@@ -3330,7 +3330,7 @@ namespace HollowKnightTAS.Companion.Automation
                     break;
                 case AutomationCommandIds.StudioEditInputs:
                     required = new[] { "operation" };
-                    optional = new[] { "startFrame", "endFrame", "count", "minimumTotal", "action", "held", "runs", "fps", "rngSeed" };
+                    optional = new[] { "startFrame", "endFrame", "count", "minimumTotal", "action", "held", "runs", "fps", "rngSeed", "warpScene", "warpGate", "heroStats" };
                     break;
                 case AutomationCommandIds.StudioGetMovie:
                     required = Array.Empty<string>();
@@ -3573,7 +3573,7 @@ namespace HollowKnightTAS.Companion.Automation
                     break;
                 case AutomationCommandIds.StudioEditInputs:
                     if (arguments["operation"] is not ("paint" or "set_runs" or "insert_frames" or "delete_frames"
-                        or "append_blank_frames" or "set_fps" or "set_rng_seed" or "set_warp" or "undo" or "redo"))
+                        or "append_blank_frames" or "set_fps" or "set_rng_seed" or "set_warp" or "set_hero_stats" or "undo" or "redo"))
                         return "operation is invalid.";
                     if (arguments.TryGetValue("startFrame", out var editStart)
                         && !TryInt64(editStart, 0, MovieProtocolV2.MaximumExpandedFrames, out _))
@@ -3597,6 +3597,9 @@ namespace HollowKnightTAS.Companion.Automation
                         return "warpScene is too long.";
                     if (arguments.TryGetValue("warpGate", out var editWarpGate) && editWarpGate.Length > FrameWarp.MaxIdentifierLength)
                         return "warpGate is too long.";
+                    if (arguments.TryGetValue("heroStats", out var editHeroStats)
+                        && !HollowKnightTAS.Companion.ViewModels.MainViewModel.TryParseHeroStatsJson(editHeroStats, out _, out var heroStatsError))
+                        return heroStatsError;
                     break;
                 case AutomationCommandIds.StudioGetMovie:
                     if (arguments.TryGetValue("startFrame", out var movieStart)

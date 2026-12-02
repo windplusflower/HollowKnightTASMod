@@ -186,7 +186,7 @@ namespace HollowKnightTAS.AgentBridge
                     false),
                 Tool(
                     "hktas_edit_inputs",
-                    "Edit Studio's v2 InputGrid (operations: paint, set_runs, insert_frames, delete_frames, append_blank_frames, set_fps, set_rng_seed, set_warp, undo, redo).",
+                    "Edit Studio's v2 InputGrid (operations: paint, set_runs, insert_frames, delete_frames, append_blank_frames, set_fps, set_rng_seed, set_warp, set_hero_stats, undo, redo; runs items also accept rngSeed, warp, and heroStats).",
                     Schema(
                         Props(
                             ("operation", String(32)),
@@ -200,7 +200,8 @@ namespace HollowKnightTAS.AgentBridge
                             ("fps", Number(1, 1000)),
                             ("rngSeed", String(32)),
                             ("warpScene", String(FrameWarp.MaxIdentifierLength)),
-                            ("warpGate", String(FrameWarp.MaxIdentifierLength))),
+                            ("warpGate", String(FrameWarp.MaxIdentifierLength)),
+                            ("heroStats", String(512))),
                         new[] { "operation" }),
                     false),
                 Tool(

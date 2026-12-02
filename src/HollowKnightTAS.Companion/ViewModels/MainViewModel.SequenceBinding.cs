@@ -27,16 +27,28 @@ public sealed partial class MainViewModel
                 ? "未绑定初始存档（旧序列）"
                 : "初始存档已绑定：" + string.Join(" / ", Enumerable.Range(1, 4).Select(slot =>
                     $"{slot} 槽" + (sequenceInitialSaves.Hashes.ContainsKey($"user{slot}.dat") ? "有档" : "空槽")));
-            var warps = CountMovieWarps(MovieText);
-            return warps > 0 ? $"{baseStatus} · 含 {warps} 处帧传送（练习序列）" : baseStatus;
+            var (warps, heroStats) = CountMoviePracticeOverrides(MovieText);
+            if (warps > 0 && heroStats > 0)
+                return $"{baseStatus} · 含 {warps} 处帧传送、{heroStats} 处属性修改（练习序列）";
+            if (warps > 0)
+                return $"{baseStatus} · 含 {warps} 处帧传送（练习序列）";
+            if (heroStats > 0)
+                return $"{baseStatus} · 含 {heroStats} 处属性修改（练习序列）";
+            return baseStatus;
         }
     }
 
-    private static int CountMovieWarps(string text)
+    private static (int Warps, int HeroStats) CountMoviePracticeOverrides(string text)
     {
-        if (string.IsNullOrEmpty(text) || !text.Contains("\"warp\":", StringComparison.Ordinal)) return 0;
+        if (string.IsNullOrEmpty(text)
+            || (!text.Contains("\"warp\":", StringComparison.Ordinal)
+                && !text.Contains("\"heroStats\":", StringComparison.Ordinal)))
+            return (0, 0);
         var parsed = new MovieAnyCodec().Parse(new StringReader(text), "<status>");
-        return parsed.V2Document == null ? 0 : parsed.V2Document.Runs.Count(run => run.Warp != null);
+        if (parsed.V2Document == null) return (0, 0);
+        return (
+            parsed.V2Document.Runs.Count(run => run.Warp != null),
+            parsed.V2Document.Runs.Count(run => run.HeroStats != null));
     }
 
     private string BaselineCachePath(string id)

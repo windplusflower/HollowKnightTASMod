@@ -245,6 +245,13 @@ namespace HollowKnightTAS.Companion
                 e.Handled = true;
                 return;
             }
+            if (cell.Column.SortMemberPath == "HeroStats" && e.ClickCount == 2 && row.IsV2)
+            {
+                InputGrid.SelectedItem = row;
+                new HeroStatsWindow(vm, row.Tick, row.HeroStats) { Owner = this }.ShowDialog();
+                e.Handled = true;
+                return;
+            }
             if (cell.Column.SortMemberPath == "Axes" && e.ClickCount == 2)
             {
                 InputGrid.SelectedItem = row;
@@ -531,6 +538,9 @@ namespace HollowKnightTAS.Companion
             var warp = new MenuItem { Header = UiText.T("设置当前帧传送 (Warp)…"), IsEnabled = row.IsV2 };
             warp.Click += (_, _) => new WarpWindow(vm, row.Tick, row.Warp) { Owner = this }.ShowDialog();
             menu.Items.Add(warp);
+            var heroStats = new MenuItem { Header = UiText.T("修改当前帧小骑士属性…"), IsEnabled = row.IsV2 };
+            heroStats.Click += (_, _) => new HeroStatsWindow(vm, row.Tick, row.HeroStats) { Owner = this }.ShowDialog();
+            menu.Items.Add(heroStats);
             menu.PlacementTarget = InputGrid; menu.IsOpen = true;
             e.Handled = true;
         }

@@ -799,11 +799,19 @@ namespace HollowKnightTAS.Companion.ViewModels
                                     if (frames != 1)
                                         throw new InvalidOperationException("包含 warp 的 run 必须设置 frames = 1。");
                                 }
+                                FrameHeroStats? heroStats = null;
+                                if (item.TryGetProperty("heroStats", out var statsEl) && statsEl.ValueKind != JsonValueKind.Null)
+                                {
+                                    if (!TryParseHeroStatsJsonElement(statsEl, out heroStats, out var statsError))
+                                        throw new InvalidOperationException(statsError);
+                                    if (frames != 1)
+                                        throw new InvalidOperationException("包含 heroStats 的 run 必须设置 frames = 1。");
+                                }
                                 var actionNames = item.TryGetProperty("actions", out var actionsEl) && actionsEl.ValueKind == JsonValueKind.Array
                                     ? actionsEl.EnumerateArray().Select(a => a.GetString()!).ToArray()
                                     : Array.Empty<string>();
                                 var samples = BuildSamplesForActions(actionNames);
-                                newRuns.Add(new NativeFrameRun(frames, samples, new MovieSourceSpan("<mcp-edit>", 1, 1, 1), fps, true, rngSeed, warp));
+                                newRuns.Add(new NativeFrameRun(frames, samples, new MovieSourceSpan("<mcp-edit>", 1, 1, 1), fps, true, rngSeed, warp, heroStats));
                                 spanFrames += frames;
                             }
 
@@ -891,6 +899,17 @@ namespace HollowKnightTAS.Companion.ViewModels
                         var warpScene = command.Arguments.TryGetValue("warpScene", out var sceneText) ? sceneText : string.Empty;
                         var warpGate = command.Arguments.TryGetValue("warpGate", out var gateText) ? gateText : null;
                         if (!TrySetGridWarp(start, warpScene, warpGate, withinGridOperation: true))
+                            throw new InvalidOperationException(GridStatus);
+                        break;
+                    }
+
+                    case "set_hero_stats":
+                    {
+                        var start = long.Parse(command.Arguments["startFrame"], CultureInfo.InvariantCulture);
+                        var statsText = command.Arguments.TryGetValue("heroStats", out var rawStats) ? rawStats : string.Empty;
+                        if (!TryParseHeroStatsJson(statsText, out var heroStats, out var statsError))
+                            throw new InvalidOperationException(statsError);
+                        if (!TrySetGridHeroStats(start, heroStats, withinGridOperation: true))
                             throw new InvalidOperationException(GridStatus);
                         break;
                     }

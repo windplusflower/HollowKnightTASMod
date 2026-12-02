@@ -17,6 +17,7 @@ namespace HollowKnightTAS.Companion.Services
             FramesPerSecond = row.FramesPerSecond;
             RngSeed = row.RngSeed;
             Warp = row.Warp;
+            HeroStats = row.HeroStats;
             Current = row.Current;
             IsV2 = true;
             Channels = row.Channels;
@@ -64,6 +65,8 @@ namespace HollowKnightTAS.Companion.Services
         public int? RngSeed { get; }
         public FrameWarp? Warp { get; }
         public string WarpDisplay => Warp?.FormatDisplay() ?? "";
+        public FrameHeroStats? HeroStats { get; }
+        public string HeroStatsDisplay => HeroStats?.FormatDisplay() ?? "";
         private readonly HashSet<short> customKeys = new();
         // Hero actions outside TasAction; only Movie v2 rows can carry them.
         public static readonly string[] MenuActions = { "QuickMap", "OpenInventory", "PaneLeft", "PaneRight", "Pause" };
@@ -112,10 +115,11 @@ namespace HollowKnightTAS.Companion.Services
 
     public sealed class V2InputGridRow
     {
-        public V2InputGridRow(long nativeFrame, IReadOnlyList<GameInputSample> samples, long currentFrame, decimal framesPerSecond = 50, int? rngSeed = null, FrameWarp? warp = null)
+        public V2InputGridRow(long nativeFrame, IReadOnlyList<GameInputSample> samples, long currentFrame, decimal framesPerSecond = 50, int? rngSeed = null, FrameWarp? warp = null, FrameHeroStats? heroStats = null)
         {
             RngSeed = rngSeed;
             Warp = warp;
+            HeroStats = heroStats;
             FramesPerSecond = framesPerSecond;
             NativeFrame = nativeFrame;
             Samples = samples;
@@ -124,6 +128,7 @@ namespace HollowKnightTAS.Companion.Services
         public decimal FramesPerSecond { get; }
         public int? RngSeed { get; }
         public FrameWarp? Warp { get; }
+        public FrameHeroStats? HeroStats { get; }
         public long NativeFrame { get; }
         public IReadOnlyList<GameInputSample> Samples { get; }
         public string Current { get; }
@@ -156,7 +161,7 @@ namespace HollowKnightTAS.Companion.Services
             {
                 var runEnd = position + run.RepeatCount;
                 for (var frame = Math.Max(start, position); frame < Math.Min(end, runEnd); frame++)
-                    rows.Add(new V2InputGridRow(frame, run.Samples, currentFrame, run.FramesPerSecond, run.RngSeed, run.Warp));
+                    rows.Add(new V2InputGridRow(frame, run.Samples, currentFrame, run.FramesPerSecond, run.RngSeed, run.Warp, run.HeroStats));
                 position = runEnd;
                 if (position >= end) break;
             }

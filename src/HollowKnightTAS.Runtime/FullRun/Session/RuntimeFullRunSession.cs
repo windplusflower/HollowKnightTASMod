@@ -109,6 +109,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         private long bootstrapFrame = -1;
         private long movieFrame;
         private long lastConsumedWarpFrame = -1;
+        private long lastConsumedHeroStatsFrame = -1;
         private long skippedLoadFrames;
         private LoadingBoundaryProbe? loadingBoundaryProbe;
         private LoadingGameplayOracle? loadingGameplayOracle;
@@ -360,6 +361,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             {
                 this.mouseEnabled = mouseEnabled;
                 lastConsumedWarpFrame = -1;
+                lastConsumedHeroStatsFrame = -1;
                 journal = new FullRunFrameJournal(sessionDirectory);
                 bootstrapFrame = expectedFrame;
                 clock.RegisterCompleted(OnNativeCompleted);
@@ -386,6 +388,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                     return Reject("EmptyFullRunMovie");
                 mouseEnabled = movie.Header.MouseEnabled;
                 lastConsumedWarpFrame = -1;
+                lastConsumedHeroStatsFrame = -1;
                 replayMovie = movie;
                 bootstrapFrame = expectedFrame;
                 clock.RegisterCompleted(OnNativeCompleted);
@@ -607,6 +610,19 @@ namespace HollowKnightTAS.Runtime.FullRun
                         Modding.Logger.LogDebug("[HKTAS] Movie RNG seed: frame=" + movieFrame
                             + " native=" + completed + " seed=" + seed);
                     }
+                    if (ready && replayMovie.Runs[timingRunIndex].HeroStats is FrameHeroStats heroStats
+                        && lastConsumedHeroStatsFrame != movieFrame)
+                    {
+                        lastConsumedHeroStatsFrame = movieFrame;
+                        if (boundary == "GameplayInput")
+                        {
+                            TryApplyFrameHeroStats(movieFrame, heroStats);
+                        }
+                        else
+                        {
+                            Modding.Logger.Log($"[HKTAS] Skipped frame heroStats at movieFrame={movieFrame} (boundary={boundary}).");
+                        }
+                    }
                 }
                 clock.SetFrameRate(ready ? activeFrameRate : 50);
                 DeterministicCinematics.FrameDuration = 1d / (double)(ready ? activeFrameRate : 50m);
@@ -691,6 +707,87 @@ namespace HollowKnightTAS.Runtime.FullRun
             Modding.Logger.Log($"[HKTAS] Triggering frame warp at movieFrame={frame} -> scene='{warp.SceneName}' gate='{info.EntryGateName}'.");
             gm.BeginSceneTransition(info);
             return true;
+        }
+
+        private void TryApplyFrameHeroStats(long frame, FrameHeroStats stats)
+        {
+            var gm = GameManager.instance;
+            var hero = HeroController.SilentInstance;
+            var pd = PlayerData.instance;
+            if (gm == null || gm.IsInSceneTransition || firstLevelActivationPending
+                || gm.gameState != GameState.PLAYING || gm.IsNonGameplayScene()
+                || hero == null || !hero.gameObject.activeInHierarchy || hero.cState.dead || pd == null)
+            {
+                Modding.Logger.Log($"[HKTAS] Skipped frame heroStats at movieFrame={frame}: not in active PLAYING state.");
+                return;
+            }
+
+            if (stats.MaxHealth.HasValue)
+            {
+                if (pd.GetBool("equippedCharm_27"))
+                {
+                    Modding.Logger.Log($"[HKTAS] Ignored maxHealth override at movieFrame={frame}: Joni's Blessing is equipped.");
+                }
+                else
+                {
+                    int targetMax = stats.MaxHealth.Value;
+                    int heartBonus = pd.GetBool("equippedCharm_23") && !pd.GetBool("brokenCharm_23") ? 2 : 0;
+                    pd.SetInt("maxHealth", targetMax);
+                    pd.SetInt("maxHealthBase", Math.Max(1, targetMax - heartBonus));
+                    if (!stats.Health.HasValue && pd.GetInt("health") > targetMax)
+                    {
+                        pd.SetInt("health", targetMax);
+                        pd.SetInt("prevHealth", targetMax);
+                    }
+                }
+            }
+
+            if (stats.Health.HasValue)
+            {
+                int effectiveMax = Math.Max(1, pd.GetInt("maxHealth"));
+                if (BossSequenceController.IsInSequence && BossSequenceController.BoundShell)
+                {
+                    effectiveMax = Math.Min(effectiveMax, Math.Max(1, BossSequenceController.BoundMaxHealth));
+                }
+                int clampedHealth = Math.Max(1, Math.Min(stats.Health.Value, effectiveMax));
+                pd.SetInt("health", clampedHealth);
+                pd.SetInt("prevHealth", clampedHealth);
+            }
+
+            if (stats.HealthBlue.HasValue)
+            {
+                pd.SetInt("healthBlue", Math.Max(0, stats.HealthBlue.Value));
+            }
+
+            if (stats.MpReserveMax.HasValue)
+            {
+                int targetReserveMax = stats.MpReserveMax.Value;
+                pd.SetInt("MPReserveMax", targetReserveMax);
+                if (!stats.MpReserve.HasValue && pd.GetInt("MPReserve") > targetReserveMax)
+                {
+                    pd.SetInt("MPReserve", targetReserveMax);
+                }
+            }
+
+            if (stats.MpReserve.HasValue)
+            {
+                int reserveMax = Math.Max(0, pd.GetInt("MPReserveMax"));
+                pd.SetInt("MPReserve", Math.Max(0, Math.Min(stats.MpReserve.Value, reserveMax)));
+            }
+
+            if (stats.MpCharge.HasValue)
+            {
+                int maxMp = Math.Max(0, pd.GetInt("maxMP"));
+                pd.SetInt("MPCharge", Math.Max(0, Math.Min(stats.MpCharge.Value, maxMp)));
+            }
+
+            if (stats.Geo.HasValue)
+            {
+                pd.SetInt("geo", Math.Max(0, Math.Min(stats.Geo.Value, FrameHeroStats.MaxGeo)));
+            }
+
+            LeanS0HudParity.SynchronizeHeroResourcesAndHud(hero, pd);
+            Modding.Logger.Log($"[HKTAS] Applied frame heroStats at movieFrame={frame}: {stats.FormatDisplay()}");
         }
 
         private bool IsMovieFrameReady(out string boundary)

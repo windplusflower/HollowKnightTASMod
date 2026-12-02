@@ -16,7 +16,7 @@ namespace HollowKnightTAS.Core.Movie
                 position += run.RepeatCount;
             }
             return Transform(movie, frame, 1, r => new NativeFrameRun(1, r.Samples, r.Span,
-                r.FramesPerSecond, r.Authored, seed, r.Warp));
+                r.FramesPerSecond, r.Authored, seed, r.Warp, r.HeroStats));
         }
 
         public static MovieV2Document SetWarp(MovieV2Document movie, long frame, FrameWarp? warp)
@@ -29,7 +29,20 @@ namespace HollowKnightTAS.Core.Movie
                 position += run.RepeatCount;
             }
             return Transform(movie, frame, 1, r => new NativeFrameRun(1, r.Samples, r.Span,
-                r.FramesPerSecond, r.Authored, r.RngSeed, warp));
+                r.FramesPerSecond, r.Authored, r.RngSeed, warp, r.HeroStats));
+        }
+
+        public static MovieV2Document SetHeroStats(MovieV2Document movie, long frame, FrameHeroStats? heroStats)
+        {
+            long position = 0;
+            foreach (var run in movie.Runs)
+            {
+                if (frame >= position && frame < position + run.RepeatCount && Equals(run.HeroStats, heroStats))
+                    return movie;
+                position += run.RepeatCount;
+            }
+            return Transform(movie, frame, 1, r => new NativeFrameRun(1, r.Samples, r.Span,
+                r.FramesPerSecond, r.Authored, r.RngSeed, r.Warp, heroStats));
         }
 
         // After a causal edit, the old suffix is input intent, not evidence of
@@ -45,7 +58,7 @@ namespace HollowKnightTAS.Core.Movie
         public static MovieV2Document SetFrameRate(MovieV2Document movie, long start, long count, decimal fps)
         {
             if (!MovieFrameRate.IsValid(fps)) throw new ArgumentOutOfRangeException(nameof(fps));
-            return Transform(movie, start, count, r => new NativeFrameRun(r.RepeatCount, r.Samples, r.Span, fps, r.Authored, r.RngSeed, r.Warp));
+            return Transform(movie, start, count, r => new NativeFrameRun(r.RepeatCount, r.Samples, r.Span, fps, r.Authored, r.RngSeed, r.Warp, r.HeroStats));
         }
 
         // Authored runs express held input intent; InControl computes edges through its
@@ -75,7 +88,7 @@ namespace HollowKnightTAS.Core.Movie
                         samples[i] = new GameInputSample(channel, values, sample.Mouse);
                     }
                 }
-                return new NativeFrameRun(run.RepeatCount, samples, run.Span, run.FramesPerSecond, true, run.RngSeed, run.Warp);
+                return new NativeFrameRun(run.RepeatCount, samples, run.Span, run.FramesPerSecond, true, run.RngSeed, run.Warp, run.HeroStats);
             });
         }
 
@@ -112,7 +125,7 @@ namespace HollowKnightTAS.Core.Movie
             {
                 var next = position + run.RepeatCount;
                 var a = Math.Max(start, position); var b = Math.Min(end, next);
-                NativeFrameRun Slice(long n) => new NativeFrameRun(n, run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp);
+                NativeFrameRun Slice(long n) => new NativeFrameRun(n, run.Samples, run.Span, run.FramesPerSecond, run.Authored, run.RngSeed, run.Warp, run.HeroStats);
                 if (a >= b) result.Add(run);
                 else
                 {
@@ -128,7 +141,7 @@ namespace HollowKnightTAS.Core.Movie
                 var run = result[i];
                 if (position >= start)
                     result[i] = new NativeFrameRun(run.RepeatCount, run.Samples, run.Span,
-                        run.FramesPerSecond, true, run.RngSeed, run.Warp);
+                        run.FramesPerSecond, true, run.RngSeed, run.Warp, run.HeroStats);
                 position += run.RepeatCount;
             }
             return new MovieV2Document(movie.SourceName, movie.Header, result);

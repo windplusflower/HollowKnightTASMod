@@ -58,6 +58,8 @@ namespace HollowKnightTAS.Core.Movie
             long frames = 0;
             int warpCount = 0;
             MovieSourceSpan? firstWarpSpan = null;
+            int heroStatsCount = 0;
+            MovieSourceSpan? firstHeroStatsSpan = null;
             foreach (var run in movie.Runs)
             {
                 var span = run.Span;
@@ -74,6 +76,12 @@ namespace HollowKnightTAS.Core.Movie
                 {
                     warpCount++;
                     firstWarpSpan ??= span;
+                }
+
+                if (run.HeroStats != null)
+                {
+                    heroStatsCount++;
+                    firstHeroStatsSpan ??= span;
                 }
 
                 if (run.Samples.Count > context.MaxSamplesPerFrame)
@@ -113,6 +121,15 @@ namespace HollowKnightTAS.Core.Movie
                     firstWarpSpan ?? headerSpan,
                     $"Sequence contains {warpCount} frame warp(s) (practice/segmented TAS).",
                     "Remove frame warps if creating a pure unwarped full-run."));
+            }
+
+            if (heroStatsCount > 0)
+            {
+                warnings.Add(new MovieDiagnostic(
+                    MovieDiagnosticCodes.FrameHeroStatsPresent,
+                    firstHeroStatsSpan ?? headerSpan,
+                    $"Sequence contains {heroStatsCount} frame hero stats override(s) (practice/segmented TAS).",
+                    "Remove frame hero stats overrides if creating a pure unmodified full-run."));
             }
 
             if (diagnostics.Count == 0)

@@ -258,6 +258,40 @@ namespace HollowKnightTAS.Runtime.FullRun
             };
         }
 
+        internal static void SynchronizeHeroResourcesAndHud(
+            HeroController? hero,
+            PlayerData? pd)
+        {
+            if (hero == null || pd == null)
+            {
+                return;
+            }
+
+            UnityEngine.Random.State savedRng = UnityEngine.Random.state;
+            try
+            {
+                GameCameras? cameras = GameCameras.instance;
+                Transform? hudCameraRoot = cameras?.hudCamera != null ? cameras.hudCamera.transform : null;
+                Transform? hudCanvas = hudCameraRoot?.Find("Hud Canvas");
+                bool isHudOut = FsmVariables.GlobalVariables?.FindFsmBool("Is HUD Out")?.Value ?? false;
+
+                if (hudCanvas != null)
+                {
+                    SyncHealthDisplays(hudCanvas, pd, null);
+                    SyncJoniAndBlueHealth(hudCanvas, pd);
+                    SyncLowHealthFxOnly(hero, hudCanvas, pd, isHudOut, null);
+                    SyncSoulOrbAndVessels(hero, cameras, hudCanvas, pd, null, isHudOut);
+                }
+
+                SyncFuryOnly(hero, hudCameraRoot, hudCanvas, pd);
+                SyncGeoCounterOnly(cameras, hudCanvas, pd);
+            }
+            finally
+            {
+                UnityEngine.Random.state = savedRng;
+            }
+        }
+
         internal static void SynchronizeAtTargetS0(
             HeroController hero,
             PlayerData pd,
@@ -641,10 +675,54 @@ namespace HollowKnightTAS.Runtime.FullRun
                 ocBackboardTr.gameObject.SetActive(overcharmed);
             }
 
+            bool isHudOut = globalsState?.IsHudOut ?? false;
+            SyncLowHealthFxOnly(hero, hudCanvas, pd, isHudOut, globalsState);
+
+            Transform? hiveBlobTr = healthRoot.Find("Hive Recovery Blob");
+            PlayMakerFSM? hiveRegen = FindFsm(healthRoot.gameObject, "Hive Health Regen");
+            if (hiveRegen != null && hiveRegen.Fsm != null && hiveRegen.Fsm.Initialized)
+            {
+                SetFsmGameObject(hiveRegen, "Recovery Blob", hiveBlobTr?.gameObject);
+                SetMeshRendererEnabled(hiveBlobTr?.gameObject, false);
+
+                bool isHive = pd.GetBool("equippedCharm_29");
+                if (!isHive)
+                {
+                    TransitionFsmSafe(hiveRegen, "Inert");
+                }
+                else
+                {
+                    string active = hiveRegen.ActiveStateName;
+                    if (string.IsNullOrEmpty(active)
+                        || active is "Init" or "Pause" or "Check" or "Inert" or "Recover" or "Recover 1" or "Recover 2" or "Start Recovery")
+                    {
+                        TransitionFsmSafe(hiveRegen, "Idle");
+                    }
+                }
+            }
+            else if (hiveBlobTr != null)
+            {
+                SetMeshRendererEnabled(hiveBlobTr.gameObject, false);
+            }
+        }
+
+        private static void SyncLowHealthFxOnly(
+            HeroController hero,
+            Transform? hudCanvas,
+            PlayerData pd,
+            bool isHudOut,
+            LeanS0PlayMakerGlobalsState? globalsState)
+        {
+            Transform? healthRoot = hudCanvas?.Find("Health");
+            if (healthRoot == null)
+            {
+                return;
+            }
+
+            Transform? ocBackboardTr = healthRoot.Find("OC Backboard");
             int health = pd.GetInt("health");
             int healthBlue = pd.GetInt("healthBlue");
             bool equippedJoni = pd.GetBool("equippedCharm_27");
-            bool isHudOut = globalsState?.IsHudOut ?? false;
 
             Transform? h1Tr = healthRoot.Find("Health 1");
             Transform? joniTr = healthRoot.Find("Joni Health");
@@ -696,33 +774,6 @@ namespace HollowKnightTAS.Runtime.FullRun
                     ResetFadedOverlay(lowHealthVignetteTr, "Vignette Control", "Down");
                 }
             }
-
-            Transform? hiveBlobTr = healthRoot.Find("Hive Recovery Blob");
-            PlayMakerFSM? hiveRegen = FindFsm(healthRoot.gameObject, "Hive Health Regen");
-            if (hiveRegen != null && hiveRegen.Fsm != null && hiveRegen.Fsm.Initialized)
-            {
-                SetFsmGameObject(hiveRegen, "Recovery Blob", hiveBlobTr?.gameObject);
-                SetMeshRendererEnabled(hiveBlobTr?.gameObject, false);
-
-                bool isHive = pd.GetBool("equippedCharm_29");
-                if (!isHive)
-                {
-                    TransitionFsmSafe(hiveRegen, "Inert");
-                }
-                else
-                {
-                    string active = hiveRegen.ActiveStateName;
-                    if (string.IsNullOrEmpty(active)
-                        || active is "Init" or "Pause" or "Check" or "Inert" or "Recover" or "Recover 1" or "Recover 2" or "Start Recovery")
-                    {
-                        TransitionFsmSafe(hiveRegen, "Idle");
-                    }
-                }
-            }
-            else if (hiveBlobTr != null)
-            {
-                SetMeshRendererEnabled(hiveBlobTr.gameObject, false);
-            }
         }
 
         private static void SyncSoulOrbAndVessels(
@@ -730,7 +781,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             GameCameras? cameras,
             Transform? hudCanvas,
             PlayerData pd,
-            LeanS0PlayMakerGlobalsState? globalsState)
+            LeanS0PlayMakerGlobalsState? globalsState,
+            bool? isHudOutOverride = null)
         {
             Transform? soulOrbTr = hudCanvas?.Find("Soul Orb");
             if (soulOrbTr == null)
@@ -746,7 +798,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             int focusMp = pd.GetInt("focusMP_amount");
             bool soulLimited = pd.GetBool("soulLimited");
             bool boundSoul = BossSequenceController.IsInSequence && BossSequenceController.BoundSoul;
-            bool isHudOut = globalsState?.IsHudOut ?? false;
+            bool isHudOut = isHudOutOverride ?? (globalsState?.IsHudOut ?? false);
 
             Transform? fillTr = soulOrbTr.Find("SoulOrb_fill");
             Transform? liquidTr = soulOrbTr.Find("SoulOrb_fill/Liquid");
@@ -959,13 +1011,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             Transform? charmEffectsTr = hero.transform.Find("Charm Effects");
             Transform? attacksTr = hero.transform.Find("Attacks");
 
-            bool shouldFury = ShouldActivateFury(
-                pd.GetBool("equippedCharm_6"),
-                pd.GetInt("health"),
-                pd.GetBool("equippedCharm_27"),
-                pd.GetInt("healthBlue"));
+            SyncFuryOnly(hero, hudCameraRoot, hudCanvas, pd);
 
-            // Fury charm & attack multipliers/tint
             Transform? slashTr = attacksTr?.Find("Slash");
             Transform? altSlashTr = attacksTr?.Find("AltSlash");
             Transform? downSlashTr = attacksTr?.Find("DownSlash");
@@ -977,133 +1024,6 @@ namespace HollowKnightTAS.Runtime.FullRun
             Transform? dashSlashTr = attacksTr?.Find("Dash Slash");
             Transform? greatSlashTr = attacksTr?.Find("Great Slash");
             Transform? sharpShadowTr = attacksTr?.Find("Sharp Shadow");
-
-            foreach (string slashName in BasicSlashNames)
-            {
-                Transform? tr = attacksTr?.Find(slashName);
-                if (tr == null)
-                {
-                    continue;
-                }
-
-                NailSlash? nailSlash = tr.GetComponent<NailSlash>();
-                nailSlash?.SetFury(shouldFury);
-
-                PlayMakerFSM? dmgFsm = FindFsm(tr.gameObject, "damages_enemy");
-                if (dmgFsm != null)
-                {
-                    SetFsmFloat(dmgFsm, "Multiplier", shouldFury ? 1.75f : 1f);
-                }
-            }
-
-            foreach (Transform? nailArtHitTr in new[] { cycloneHitLTr, cycloneHitRTr, dashSlashTr, greatSlashTr })
-            {
-                if (nailArtHitTr == null)
-                {
-                    continue;
-                }
-
-                PlayMakerFSM? artDmgFsm = FindFsm(nailArtHitTr.gameObject, "nailart_damage");
-                if (artDmgFsm != null)
-                {
-                    SetFsmBool(artDmgFsm, "Fury", shouldFury);
-                }
-            }
-
-            Color nailArtColor = shouldFury ? FuryNailArtColor : Color.white;
-            foreach (Transform? nailArtSpriteTr in new[] { cycloneTr, dashSlashTr, greatSlashTr })
-            {
-                if (nailArtSpriteTr != null)
-                {
-                    SetTk2dSpriteColor(nailArtSpriteTr.gameObject, nailArtColor);
-                }
-            }
-
-            Transform? furyObjTr = charmEffectsTr?.Find("Fury");
-            Transform? furyVignetteTr = hudCameraRoot?.Find("fury_effects_v2");
-            if (charmEffectsTr != null)
-            {
-                PlayMakerFSM? furyFsm = FindFsm(charmEffectsTr.gameObject, "Fury");
-                if (furyFsm != null && furyFsm.Fsm != null && furyFsm.Fsm.Initialized)
-                {
-                    SetFsmGameObject(furyFsm, "Knight", hero.gameObject);
-                    SetFsmGameObject(furyFsm, "Attacks", attacksTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Slash", slashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Alt Slash", altSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Down Slash", downSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Up Slash", upSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Wall Slash", wallSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Cyclone Slash", cycloneTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Cyclone Hit L", cycloneHitLTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Cyclone Hit R", cycloneHitRTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Dash Slash", dashSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Great Slash", greatSlashTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Fury Object", furyObjTr?.gameObject);
-                    SetFsmGameObject(furyFsm, "Fury Vignette", furyVignetteTr?.gameObject);
-                    SetFsmInt(furyFsm, "HP", pd.GetInt("health"));
-                    SetFsmInt(furyFsm, "Blue Health", pd.GetInt("healthBlue"));
-                    SetFsmBool(furyFsm, "Has Blue Health", pd.GetInt("healthBlue") > 0);
-                    SetFsmBool(furyFsm, "Joni Equipped", pd.GetBool("equippedCharm_27"));
-
-                    TransitionFsmSafe(furyFsm, shouldFury ? "Stay Furied" : "Idle");
-                }
-            }
-
-            if (furyObjTr != null)
-            {
-                if (shouldFury)
-                {
-                    StartParticles(furyObjTr.gameObject);
-                }
-                else
-                {
-                    StopParticles(furyObjTr.gameObject);
-                    StopAudioSources(furyObjTr.gameObject);
-                    PlayMakerFSM? ctrlAudio = FindFsm(furyObjTr.gameObject, "Control Audio");
-                    TransitionFsmSafe(ctrlAudio, "Stop");
-                }
-            }
-
-            if (furyVignetteTr != null)
-            {
-                FadeGroup? fadeGroup = furyVignetteTr.GetComponent<FadeGroup>();
-                if (fadeGroup != null)
-                {
-                    if (shouldFury)
-                    {
-                        fadeGroup.FadeUp();
-                    }
-                    else
-                    {
-                        fadeGroup.FadeDownFast();
-                    }
-                }
-            }
-
-            Transform? h1Tr = hudCanvas?.Find("Health/Health 1");
-            if (h1Tr != null)
-            {
-                Transform? furyParticleTr = h1Tr.Find("Fury Particle");
-                Transform? h1IdleTr = h1Tr.Find("Idle");
-                PlayMakerFSM? h1FuryFsm = FindFsm(h1Tr.gameObject, "Fury Effects");
-                if (h1FuryFsm != null && h1FuryFsm.Fsm != null && h1FuryFsm.Fsm.Initialized)
-                {
-                    SetFsmGameObject(h1FuryFsm, "Fury Particle", furyParticleTr?.gameObject);
-                    SetFsmGameObject(h1FuryFsm, "Idle", h1IdleTr?.gameObject);
-                    TransitionFsmSafe(h1FuryFsm, shouldFury ? "Fury" : "Idle");
-                }
-
-                if (shouldFury)
-                {
-                    StartParticles(furyParticleTr?.gameObject);
-                    h1IdleTr?.GetComponent<SpriteFlash>()?.FlashingFury();
-                }
-                else
-                {
-                    StopParticles(furyParticleTr?.gameObject);
-                    h1IdleTr?.GetComponent<SpriteFlash>()?.CancelFlash();
-                }
-            }
 
             // Longnail / Mark of Pride
             bool hasLongnail = pd.GetBool("equippedCharm_18");
@@ -1285,7 +1205,168 @@ namespace HollowKnightTAS.Runtime.FullRun
                 }
             }
 
-            // GeoCounter
+            SyncGeoCounterOnly(cameras, hudCanvas, pd);
+        }
+
+        private static void SyncFuryOnly(
+            HeroController hero,
+            Transform? hudCameraRoot,
+            Transform? hudCanvas,
+            PlayerData pd)
+        {
+            Transform? charmEffectsTr = hero.transform.Find("Charm Effects");
+            Transform? attacksTr = hero.transform.Find("Attacks");
+
+            bool shouldFury = ShouldActivateFury(
+                pd.GetBool("equippedCharm_6"),
+                pd.GetInt("health"),
+                pd.GetBool("equippedCharm_27"),
+                pd.GetInt("healthBlue"));
+
+            Transform? slashTr = attacksTr?.Find("Slash");
+            Transform? altSlashTr = attacksTr?.Find("AltSlash");
+            Transform? downSlashTr = attacksTr?.Find("DownSlash");
+            Transform? upSlashTr = attacksTr?.Find("UpSlash");
+            Transform? wallSlashTr = attacksTr?.Find("WallSlash");
+            Transform? cycloneTr = attacksTr?.Find("Cyclone Slash");
+            Transform? cycloneHitLTr = cycloneTr?.Find("Hits/Hit L");
+            Transform? cycloneHitRTr = cycloneTr?.Find("Hits/Hit R");
+            Transform? dashSlashTr = attacksTr?.Find("Dash Slash");
+            Transform? greatSlashTr = attacksTr?.Find("Great Slash");
+
+            foreach (string slashName in BasicSlashNames)
+            {
+                Transform? tr = attacksTr?.Find(slashName);
+                if (tr == null)
+                {
+                    continue;
+                }
+
+                NailSlash? nailSlash = tr.GetComponent<NailSlash>();
+                nailSlash?.SetFury(shouldFury);
+
+                PlayMakerFSM? dmgFsm = FindFsm(tr.gameObject, "damages_enemy");
+                if (dmgFsm != null)
+                {
+                    SetFsmFloat(dmgFsm, "Multiplier", shouldFury ? 1.75f : 1f);
+                }
+            }
+
+            foreach (Transform? nailArtHitTr in new[] { cycloneHitLTr, cycloneHitRTr, dashSlashTr, greatSlashTr })
+            {
+                if (nailArtHitTr == null)
+                {
+                    continue;
+                }
+
+                PlayMakerFSM? artDmgFsm = FindFsm(nailArtHitTr.gameObject, "nailart_damage");
+                if (artDmgFsm != null)
+                {
+                    SetFsmBool(artDmgFsm, "Fury", shouldFury);
+                }
+            }
+
+            Color nailArtColor = shouldFury ? FuryNailArtColor : Color.white;
+            foreach (Transform? nailArtSpriteTr in new[] { cycloneTr, dashSlashTr, greatSlashTr })
+            {
+                if (nailArtSpriteTr != null)
+                {
+                    SetTk2dSpriteColor(nailArtSpriteTr.gameObject, nailArtColor);
+                }
+            }
+
+            Transform? furyObjTr = charmEffectsTr?.Find("Fury");
+            Transform? furyVignetteTr = hudCameraRoot?.Find("fury_effects_v2");
+            if (charmEffectsTr != null)
+            {
+                PlayMakerFSM? furyFsm = FindFsm(charmEffectsTr.gameObject, "Fury");
+                if (furyFsm != null && furyFsm.Fsm != null && furyFsm.Fsm.Initialized)
+                {
+                    SetFsmGameObject(furyFsm, "Knight", hero.gameObject);
+                    SetFsmGameObject(furyFsm, "Attacks", attacksTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Slash", slashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Alt Slash", altSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Down Slash", downSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Up Slash", upSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Wall Slash", wallSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Cyclone Slash", cycloneTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Cyclone Hit L", cycloneHitLTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Cyclone Hit R", cycloneHitRTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Dash Slash", dashSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Great Slash", greatSlashTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Fury Object", furyObjTr?.gameObject);
+                    SetFsmGameObject(furyFsm, "Fury Vignette", furyVignetteTr?.gameObject);
+                    SetFsmInt(furyFsm, "HP", pd.GetInt("health"));
+                    SetFsmInt(furyFsm, "Blue Health", pd.GetInt("healthBlue"));
+                    SetFsmBool(furyFsm, "Has Blue Health", pd.GetInt("healthBlue") > 0);
+                    SetFsmBool(furyFsm, "Joni Equipped", pd.GetBool("equippedCharm_27"));
+
+                    TransitionFsmSafe(furyFsm, shouldFury ? "Stay Furied" : "Idle");
+                }
+            }
+
+            if (furyObjTr != null)
+            {
+                if (shouldFury)
+                {
+                    StartParticles(furyObjTr.gameObject);
+                }
+                else
+                {
+                    StopParticles(furyObjTr.gameObject);
+                    StopAudioSources(furyObjTr.gameObject);
+                    PlayMakerFSM? ctrlAudio = FindFsm(furyObjTr.gameObject, "Control Audio");
+                    TransitionFsmSafe(ctrlAudio, "Stop");
+                }
+            }
+
+            if (furyVignetteTr != null)
+            {
+                FadeGroup? fadeGroup = furyVignetteTr.GetComponent<FadeGroup>();
+                if (fadeGroup != null)
+                {
+                    if (shouldFury)
+                    {
+                        fadeGroup.FadeUp();
+                    }
+                    else
+                    {
+                        fadeGroup.FadeDownFast();
+                    }
+                }
+            }
+
+            Transform? h1Tr = hudCanvas?.Find("Health/Health 1");
+            if (h1Tr != null)
+            {
+                Transform? furyParticleTr = h1Tr.Find("Fury Particle");
+                Transform? h1IdleTr = h1Tr.Find("Idle");
+                PlayMakerFSM? h1FuryFsm = FindFsm(h1Tr.gameObject, "Fury Effects");
+                if (h1FuryFsm != null && h1FuryFsm.Fsm != null && h1FuryFsm.Fsm.Initialized)
+                {
+                    SetFsmGameObject(h1FuryFsm, "Fury Particle", furyParticleTr?.gameObject);
+                    SetFsmGameObject(h1FuryFsm, "Idle", h1IdleTr?.gameObject);
+                    TransitionFsmSafe(h1FuryFsm, shouldFury ? "Fury" : "Idle");
+                }
+
+                if (shouldFury)
+                {
+                    StartParticles(furyParticleTr?.gameObject);
+                    h1IdleTr?.GetComponent<SpriteFlash>()?.FlashingFury();
+                }
+                else
+                {
+                    StopParticles(furyParticleTr?.gameObject);
+                    h1IdleTr?.GetComponent<SpriteFlash>()?.CancelFlash();
+                }
+            }
+        }
+
+        private static void SyncGeoCounterOnly(
+            GameCameras? cameras,
+            Transform? hudCanvas,
+            PlayerData pd)
+        {
             Transform? geoCounterTr = hudCanvas?.Find("Geo Counter");
             GeoCounter? geoCounter = cameras?.geoCounter ?? geoCounterTr?.GetComponent<GeoCounter>();
             if (geoCounter != null)

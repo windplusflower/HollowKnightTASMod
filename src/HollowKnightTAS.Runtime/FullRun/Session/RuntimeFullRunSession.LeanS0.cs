@@ -675,6 +675,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             var hasWarpAtRestoredFrame = replayMovie != null && timingRunIndex < replayMovie.Runs.Count
                 && replayMovie.Runs[timingRunIndex].Warp != null;
             lastConsumedWarpFrame = hasWarpAtRestoredFrame ? movieFrame : -1;
+            lastConsumedHeroStatsFrame = -1;
             if (hasWarpAtRestoredFrame || string.IsNullOrEmpty(packet.C6_TransitionInfo?.EntryGateName))
                 LoadingSerialSceneProbe.ArmWarpGateFallback();
             activeFrameRate = c12.ActiveFrameRate;

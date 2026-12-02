@@ -137,6 +137,7 @@
               <DataGridTextColumn Header="{ui:Text t24}" Binding="{Binding FramesPerSecond, StringFormat={}{0:0.######}}" Width="85" />
               <DataGridTextColumn Header="{ui:Text rngSeedColumn}" Binding="{Binding RngSeed}" SortMemberPath="RngSeed" Width="115" />
               <DataGridTextColumn Header="{ui:Text warpColumn}" Binding="{Binding WarpDisplay}" SortMemberPath="Warp" Width="150" />
+              <DataGridTextColumn Header="{ui:Text heroStatsColumn}" Binding="{Binding HeroStatsDisplay}" SortMemberPath="HeroStats" Width="110" />
               <DataGridCheckBoxColumn Header="{ui:Text t25}" SortMemberPath="Submit" Binding="{Binding Submit, Mode=OneWay}" Width="65" ElementStyle="{StaticResource TasGridCheckBoxStyle}" />
               <DataGridCheckBoxColumn Header="{ui:Text t26}" SortMemberPath="Cancel" Binding="{Binding Cancel, Mode=OneWay}" Width="65" ElementStyle="{StaticResource TasGridCheckBoxStyle}" />
               <DataGridCheckBoxColumn Header="{ui:Text t27}" Binding="{Binding Left, Mode=OneWay}" SortMemberPath="Left" Width="55" ElementStyle="{StaticResource TasGridCheckBoxStyle}" />

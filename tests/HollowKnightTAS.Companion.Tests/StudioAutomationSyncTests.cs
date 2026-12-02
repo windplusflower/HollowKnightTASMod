@@ -208,6 +208,33 @@ public sealed class StudioAutomationSyncTests
         Assert.IsTrue(setRunsWarp.Success, setRunsWarp.Detail);
         Assert.AreEqual("Town (left1)", h.Vm.InputRows[7].WarpDisplay);
 
+        var setHeroStats = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_hero_stats",
+            ["startFrame"] = "7",
+            ["heroStats"] = "{\"health\":1,\"mpCharge\":99,\"geo\":500}"
+        });
+        Assert.IsTrue(setHeroStats.Success, setHeroStats.Detail);
+        Assert.AreEqual("HP:1 MP:99 Geo:500", h.Vm.InputRows[7].HeroStatsDisplay);
+
+        var clearHeroStats = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_hero_stats",
+            ["startFrame"] = "7",
+            ["heroStats"] = ""
+        });
+        Assert.IsTrue(clearHeroStats.Success, clearHeroStats.Detail);
+        Assert.IsNull(h.Vm.InputRows[7].HeroStats);
+
+        var setRunsHeroStats = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_runs",
+            ["startFrame"] = "7",
+            ["runs"] = "[{\"frames\":1,\"actions\":[\"Right\"],\"heroStats\":{\"health\":5,\"mpReserveMax\":66}}]"
+        });
+        Assert.IsTrue(setRunsHeroStats.Success, setRunsHeroStats.Detail);
+        Assert.AreEqual("HP:5 MaxRes:66", h.Vm.InputRows[7].HeroStatsDisplay);
+
         var movie = await h.RunCustom(AutomationCommandIds.StudioGetMovie, AutomationScope.MovieRead, new Dictionary<string, string>
         {
             ["startFrame"] = "0",

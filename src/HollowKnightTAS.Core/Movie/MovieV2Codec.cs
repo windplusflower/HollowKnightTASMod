@@ -98,6 +98,7 @@ namespace HollowKnightTAS.Core.Movie
             bool pendingAuthored = false;
             int? pendingRngSeed = null;
             FrameWarp? pendingWarp = null;
+            FrameHeroStats? pendingHeroStats = null;
             IReadOnlyList<GameInputSample>? pendingSamples = null;
             foreach (var run in movie.Runs)
             {
@@ -107,14 +108,14 @@ namespace HollowKnightTAS.Core.Movie
                 if (run.RepeatCount > MovieProtocolV2.MaximumExpandedFrames - expandedFrames)
                     throw new InvalidDataException("Expanded native-frame limit exceeded.");
                 expandedFrames += run.RepeatCount;
-                if (pendingSamples != null && !pendingRngSeed.HasValue && !run.RngSeed.HasValue && pendingWarp == null && run.Warp == null && pendingFps == run.FramesPerSecond && pendingAuthored == run.Authored && SameSamples(pendingSamples, run.Samples))
+                if (pendingSamples != null && !pendingRngSeed.HasValue && !run.RngSeed.HasValue && pendingWarp == null && run.Warp == null && pendingHeroStats == null && run.HeroStats == null && pendingFps == run.FramesPerSecond && pendingAuthored == run.Authored && SameSamples(pendingSamples, run.Samples))
                 {
                     pendingCount += run.RepeatCount;
                     continue;
                 }
                 if (pendingSamples != null)
                 {
-                    AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp);
+                    AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp, pendingHeroStats);
                     EnsureSourceBudget(builder);
                 }
                 pendingCount = run.RepeatCount;
@@ -122,11 +123,12 @@ namespace HollowKnightTAS.Core.Movie
                 pendingAuthored = run.Authored;
                 pendingRngSeed = run.RngSeed;
                 pendingWarp = run.Warp;
+                pendingHeroStats = run.HeroStats;
                 pendingSamples = run.Samples;
             }
             if (pendingSamples != null)
             {
-                AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp);
+                AppendRun(builder, pendingCount, pendingSamples, pendingFps, pendingAuthored, pendingRngSeed, pendingWarp, pendingHeroStats);
                 EnsureSourceBudget(builder);
             }
             var canonical = builder.ToString();
@@ -207,13 +209,16 @@ namespace HollowKnightTAS.Core.Movie
 
         private static NativeFrameRun ReadRun(JsonValue json, string sourceName, int lineNumber)
         {
-            var fields = ObjectFields(json, "repeatCount", "samples", "fps?", "fpsDenominator?", "authored?", "rngSeed?", "warp?");
+            var fields = ObjectFields(json, "repeatCount", "samples", "fps?", "fpsDenominator?", "authored?", "rngSeed?", "warp?", "heroStats?");
             var count = Integer(fields, "repeatCount", 1, MovieProtocolV2.MaximumExpandedFrames);
             if (fields.ContainsKey("rngSeed") && count != 1)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, json.Column, "An RNG seed requires repeatCount = 1.");
             var warp = ReadWarp(fields);
             if (warp != null && count != 1)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, json.Column, "A frame warp requires repeatCount = 1.");
+            var heroStats = ReadHeroStats(fields);
+            if (heroStats != null && count != 1)
+                throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, json.Column, "Hero stats override requires repeatCount = 1.");
             var array = Field(fields, "samples");
             if (array.Kind != JsonKind.Array || array.Items == null)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, array.Column, "Samples must be an array.");
@@ -227,7 +232,8 @@ namespace HollowKnightTAS.Core.Movie
                 ReadFrameRate(fields),
                 fields.ContainsKey("authored") && Boolean(fields, "authored"),
                 fields.ContainsKey("rngSeed") ? (int?)Integer(fields, "rngSeed", int.MinValue, int.MaxValue) : null,
-                warp);
+                warp,
+                heroStats);
         }
 
         private static FrameWarp? ReadWarp(Dictionary<string, JsonValue> fields)
@@ -242,6 +248,32 @@ namespace HollowKnightTAS.Core.Movie
             if (!FrameWarp.TryCreate(scene, entryGate, out var warp, out var error) || warp == null)
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, warpValue.Column, error);
             return warp;
+        }
+
+        private static FrameHeroStats? ReadHeroStats(Dictionary<string, JsonValue> fields)
+        {
+            if (!fields.TryGetValue("heroStats", out var statsValue) || statsValue.Kind == JsonKind.Null)
+                return null;
+            var statsFields = ObjectFields(statsValue, "health?", "maxHealth?", "healthBlue?", "mpCharge?", "mpReserve?", "mpReserveMax?", "geo?");
+            int? ReadOptionalInt(string key)
+            {
+                if (!statsFields.TryGetValue(key, out var val) || val.Kind == JsonKind.Null) return null;
+                return (int)Integer(val, int.MinValue, int.MaxValue);
+            }
+            if (!FrameHeroStats.TryCreate(
+                ReadOptionalInt("health"),
+                ReadOptionalInt("maxHealth"),
+                ReadOptionalInt("healthBlue"),
+                ReadOptionalInt("mpCharge"),
+                ReadOptionalInt("mpReserve"),
+                ReadOptionalInt("mpReserveMax"),
+                ReadOptionalInt("geo"),
+                out var heroStats,
+                out var error) || heroStats == null)
+            {
+                throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, statsValue.Column, error);
+            }
+            return heroStats;
         }
 
         private static decimal ReadFrameRate(Dictionary<string, JsonValue> fields)
@@ -390,6 +422,18 @@ namespace HollowKnightTAS.Core.Movie
                 if (!FrameWarp.TryCreate(run.Warp.SceneName, run.Warp.EntryGateName, out _, out var warpError))
                     throw new InvalidDataException(warpError);
             }
+            if (run.HeroStats != null)
+            {
+                if (run.RepeatCount != 1)
+                    throw new InvalidDataException("Hero stats override requires repeatCount = 1.");
+                if (!FrameHeroStats.TryCreate(
+                    run.HeroStats.Health, run.HeroStats.MaxHealth, run.HeroStats.HealthBlue,
+                    run.HeroStats.MpCharge, run.HeroStats.MpReserve, run.HeroStats.MpReserveMax,
+                    run.HeroStats.Geo, out _, out var statsError))
+                {
+                    throw new InvalidDataException(statsError);
+                }
+            }
             if (!MovieFrameRate.IsValid(run.FramesPerSecond))
                 throw new InvalidDataException("Frame rate must be between 1 and 1000 FPS.");
             if (run.Samples.Count > MovieProtocolV2.MaximumSamplesPerFrame)
@@ -420,7 +464,7 @@ namespace HollowKnightTAS.Core.Movie
                 throw new InvalidDataException("Canonical v2 movie exceeds the source byte limit.");
         }
 
-        private static void AppendRun(StringBuilder builder, long count, IReadOnlyList<GameInputSample> samples, decimal fps, bool authored, int? rngSeed, FrameWarp? warp)
+        private static void AppendRun(StringBuilder builder, long count, IReadOnlyList<GameInputSample> samples, decimal fps, bool authored, int? rngSeed, FrameWarp? warp, FrameHeroStats? heroStats)
         {
             var start = builder.Length;
             builder.Append("{\"repeatCount\":").Append(count.ToString(CultureInfo.InvariantCulture));
@@ -438,6 +482,26 @@ namespace HollowKnightTAS.Core.Movie
                     builder.Append(",\"entryGate\":");
                     AppendString(builder, warp.EntryGateName!);
                 }
+                builder.Append('}');
+            }
+            if (heroStats != null)
+            {
+                builder.Append(",\"heroStats\":{");
+                var first = true;
+                void AppendIntField(string key, int? value)
+                {
+                    if (!value.HasValue) return;
+                    if (!first) builder.Append(',');
+                    first = false;
+                    builder.Append('"').Append(key).Append("\":").Append(value.Value.ToString(CultureInfo.InvariantCulture));
+                }
+                AppendIntField("health", heroStats.Health);
+                AppendIntField("maxHealth", heroStats.MaxHealth);
+                AppendIntField("healthBlue", heroStats.HealthBlue);
+                AppendIntField("mpCharge", heroStats.MpCharge);
+                AppendIntField("mpReserve", heroStats.MpReserve);
+                AppendIntField("mpReserveMax", heroStats.MpReserveMax);
+                AppendIntField("geo", heroStats.Geo);
                 builder.Append('}');
             }
             builder.Append(",\"samples\":[");
