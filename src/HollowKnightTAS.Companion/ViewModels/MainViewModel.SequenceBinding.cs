@@ -29,11 +29,11 @@ public sealed partial class MainViewModel
                     $"{slot} 槽" + (sequenceInitialSaves.Hashes.ContainsKey($"user{slot}.dat") ? "有档" : "空槽")));
             var (warps, heroStats) = CountMoviePracticeOverrides(MovieText);
             if (warps > 0 && heroStats > 0)
-                return $"{baseStatus} · 含 {warps} 处帧传送、{heroStats} 处属性修改（练习序列）";
+                return $"{baseStatus} · 含 {warps} 处帧传送、{heroStats} 处属性修改";
             if (warps > 0)
-                return $"{baseStatus} · 含 {warps} 处帧传送（练习序列）";
+                return $"{baseStatus} · 含 {warps} 处帧传送";
             if (heroStats > 0)
-                return $"{baseStatus} · 含 {heroStats} 处属性修改（练习序列）";
+                return $"{baseStatus} · 含 {heroStats} 处属性修改";
             return baseStatus;
         }
     }
