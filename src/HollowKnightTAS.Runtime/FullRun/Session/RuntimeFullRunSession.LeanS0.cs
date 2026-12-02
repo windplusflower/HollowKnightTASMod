@@ -336,6 +336,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 {
                     var inProcPacket = leanS0TargetPacket ?? throw new InvalidOperationException("LeanS0 target packet is absent.");
                     GameManager inProcManager = GameManager.instance ?? throw new InvalidOperationException("GameManager is null.");
+                    ClearInProcessCoroutinesBeforeDirectTransition(inProcManager, HeroController.SilentInstance);
                     job.Phase = "AwaitingTargetS0";
                     leanS0TargetArmed = true;
                     leanS0ExpectedTargetScene = inProcPacket.TargetSceneName;
@@ -495,6 +496,30 @@ namespace HollowKnightTAS.Runtime.FullRun
         private static readonly System.Reflection.FieldInfo? UiGoToPauseMenuCoField = typeof(UIManager).GetField("goToPauseMenuCo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private static readonly System.Reflection.FieldInfo? UiTogglePauseCoField = typeof(UIManager).GetField("togglePauseCo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private static readonly System.Reflection.FieldInfo? UiLeavePauseMenuCoField = typeof(UIManager).GetField("leavePauseMenuCo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static readonly System.Reflection.FieldInfo? GmHazardRespawningHeroField = typeof(GameManager).GetField("hazardRespawningHero", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static readonly System.Reflection.FieldInfo? GmTimeSlowedCountField = typeof(GameManager).GetField("timeSlowedCount", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>
+        /// Stops coroutines on persistent singletons (<see cref="GameManager"/> and
+        /// <see cref="HeroController"/>) before an in-process LeanS0 scene transition so
+        /// delayed callbacks from an aborted timeline (such as <c>PlayerDeadFromHazard</c>)
+        /// cannot fire in <c>DelayedCallManager</c> after rewinding time.
+        /// </summary>
+        private static void ClearInProcessCoroutinesBeforeDirectTransition(GameManager currentGm, HeroController? currentHero)
+        {
+            currentGm.StopAllCoroutines();
+            GmHazardRespawningHeroField?.SetValue(currentGm, false);
+            GmTimeSlowedCountField?.SetValue(currentGm, 0);
+            currentGm.RespawningHero = false;
+            if (currentHero != null)
+            {
+                currentHero.StopAllCoroutines();
+            }
+
+            TimeController.GenericTimeScale = 1f;
+            UnityEngine.Time.timeScale = 1f;
+            Modding.Logger.Log("[HKTAS] Cleared in-process GameManager/HeroController coroutines before direct LeanS0 transition.");
+        }
 
         private bool CanDirectTransitionForInProcessLeanS0()
         {
