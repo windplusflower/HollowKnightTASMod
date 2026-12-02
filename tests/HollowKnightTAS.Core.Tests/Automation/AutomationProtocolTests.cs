@@ -283,6 +283,15 @@ namespace HollowKnightTAS.Core.Tests.Automation
                     .GetString());
         }
 
+        [TestMethod]
+        public void FullRunTraceProtocolConstantsAreRegistered()
+        {
+            Assert.IsTrue(AutomationCommandIds.IsKnown(AutomationCommandIds.FullRunTrace));
+            Assert.IsTrue(IpcMessageTypes.IsRuntimeCommand(IpcMessageTypes.FullRunStartTrace));
+            Assert.IsTrue(IpcMessageTypes.IsRuntimeCommand(IpcMessageTypes.FullRunGetTrace));
+            Assert.IsTrue(IpcMessageTypes.IsRuntimeEvent(IpcMessageTypes.FullRunTraceData));
+        }
+
         private static AutomationCommandEnvelope CreateCommand()
         {
             return new AutomationCommandEnvelope(

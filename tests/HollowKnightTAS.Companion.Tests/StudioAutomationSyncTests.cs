@@ -297,6 +297,70 @@ public sealed class StudioAutomationSyncTests
         Assert.AreEqual("PreconditionFailed", noFutureStep.ResultCode);
     }
 
+    [TestMethod]
+    public async Task SetRunsMultiRangeBatchAppliesInSingleUndoStepAndMatchesSequentialPaints()
+    {
+        using var h = new Harness();
+        var baseline = h.Vm.MovieText;
+        var batch = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "set_runs",
+            ["runs"] = "[{\"startFrame\":3,\"endFrame\":5,\"actions\":[\"Right\",\"Jump\"],\"held\":true},{\"startFrame\":12,\"endFrame\":14,\"actions\":[\"Attack\"],\"held\":true}]"
+        });
+        Assert.IsTrue(batch.Success, batch.Detail);
+        Assert.IsTrue(long.Parse(batch.Data["totalFrames"]) >= 15);
+        Assert.AreEqual("3", batch.Data["earliestGridEdit"]);
+        Assert.IsTrue(h.Vm.InputRows[3].HasAction("Right"));
+        Assert.IsTrue(h.Vm.InputRows[5].HasAction("Jump"));
+        Assert.IsTrue(h.Vm.InputRows[12].HasAction("Attack"));
+        Assert.IsTrue(h.Vm.InputRows[14].HasAction("Attack"));
+
+        var baseDoc = h.Parse(baseline);
+        var expanded = new MovieV2TimelineEditor().InsertFrames(baseDoc, 10, new[]
+        {
+            new NativeFrameRun(500, Array.Empty<GameInputSample>(), new MovieSourceSpan("<blank>", 1, 1, 1), 50, true)
+        }).Movie;
+        var expectedDoc = MovieV2RangeEditor.Paint(
+            MovieV2RangeEditor.Paint(
+                MovieV2RangeEditor.Paint(expanded, 3, 3, "Right", true),
+                3, 3, "Jump", true),
+            12, 3, "Attack", true);
+        Assert.AreEqual(new MovieV2Codec().ComputeMovieId(expectedDoc), batch.Data["movieId"]);
+
+        var undo = await h.RunCustom(AutomationCommandIds.StudioEditInputs, AutomationScope.ControlInput, new Dictionary<string, string>
+        {
+            ["operation"] = "undo"
+        });
+        Assert.IsTrue(undo.Success, undo.Detail);
+        Assert.AreEqual(baseline, h.Vm.MovieText);
+    }
+
+    [TestMethod]
+    public async Task BrokerValidatesCombatViewAndTraceArguments()
+    {
+        using var h = new Harness();
+        var invalidTrace = await h.DispatchBroker(AutomationCommandIds.FullRunTrace, AutomationScope.ControlPlayback, new Dictionary<string, string>
+        {
+            ["frames"] = "2001"
+        });
+        Assert.IsFalse(invalidTrace.Success);
+        Assert.AreEqual("InvalidArguments", invalidTrace.ResultCode);
+
+        var invalidInterval = await h.DispatchBroker(AutomationCommandIds.FullRunTrace, AutomationScope.ControlPlayback, new Dictionary<string, string>
+        {
+            ["frames"] = "60",
+            ["sampleInterval"] = "0"
+        });
+        Assert.IsFalse(invalidInterval.Success);
+        Assert.AreEqual("InvalidArguments", invalidInterval.ResultCode);
+
+        var combatSnapshot = await h.DispatchBroker(AutomationCommandIds.GetWorldSnapshot, AutomationScope.ObserveStateDeep, new Dictionary<string, string>
+        {
+            ["view"] = "combat"
+        });
+        Assert.AreEqual("RuntimeNotReady", combatSnapshot.ResultCode);
+    }
+
     private sealed class Harness : IDisposable
     {
         private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -363,6 +427,12 @@ public sealed class StudioAutomationSyncTests
             var scope = id == AutomationCommandIds.FullRunSnapshot ? AutomationScope.MovieRead
                 : id == AutomationCommandIds.FullRunStep ? AutomationScope.ControlStep : AutomationScope.ControlPlayback;
             return RunCustom(id, scope, args, id == AutomationCommandIds.FullRunPause ? "Running" : "Paused");
+        }
+        public Task<AutomationResultEnvelope> DispatchBroker(string id, string scope, Dictionary<string, string> args)
+        {
+            if (!File.Exists(broker.BootstrapPath))
+                broker.BindFullRunEndpoint(coordinator.Gate!.Token, new string('a', 64), AutomationMode.ApprovedControl);
+            return broker.ExecuteHumanAsync(id, scope, args, "Paused", null, CancellationToken.None);
         }
         public Task<AutomationResultEnvelope> RunCustom(string id, string scope, Dictionary<string, string>? args = null, string mode = "Paused")
         {

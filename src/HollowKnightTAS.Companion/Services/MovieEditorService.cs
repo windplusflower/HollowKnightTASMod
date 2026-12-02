@@ -93,8 +93,9 @@ namespace HollowKnightTAS.Companion.Services
                     return new MovieAnyEditorResult(2, null, parse.V2Document, string.Empty, string.Empty,
                         report.ExpandedFrames, report.Diagnostics);
                 var codec = new MovieV2Codec();
+                var canonical = codec.WriteCanonical(parse.V2Document);
                 return new MovieAnyEditorResult(2, null, parse.V2Document,
-                    codec.WriteCanonical(parse.V2Document), codec.ComputeMovieId(parse.V2Document),
+                    canonical, codec.ComputeMovieIdFromCanonical(canonical),
                     report.ExpandedFrames, Array.Empty<MovieDiagnostic>(), report.Warnings);
             }
             throw new InvalidOperationException("Movie format dispatch returned an unsupported version.");

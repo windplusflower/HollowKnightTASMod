@@ -37,6 +37,8 @@ namespace HollowKnightTAS.Core.Ipc
         public const string StopRecording = "stopRecording";
         public const string FullRunUpdateMovie = "fullRunUpdateMovie";
         public const string FullRunSeek = "fullRunSeek";
+        public const string FullRunStartTrace = "fullRunStartTrace";
+        public const string FullRunGetTrace = "fullRunGetTrace";
         public const string FullRunSnapshot = "fullRunSnapshot";
         public const string FullRunStatus = "fullRunStatus";
         public const string GetWorldSnapshot = "getWorldSnapshot";
@@ -47,6 +49,7 @@ namespace HollowKnightTAS.Core.Ipc
         public const string SceneCheckpointData = "sceneCheckpointData";
         public const string FullRunState = "fullRunState";
         public const string FullRunMovieDocument = "fullRunMovieDocument";
+        public const string FullRunTraceData = "fullRunTraceData";
         public const string WorldSnapshot = "worldSnapshot";
         public const string ObjectDetails = "objectDetails";
         public const string SetHeroPose = "setHeroPose";
@@ -142,6 +145,8 @@ namespace HollowKnightTAS.Core.Ipc
                     StopRecording,
                     FullRunUpdateMovie,
                     FullRunSeek,
+                    FullRunStartTrace,
+                    FullRunGetTrace,
                     FullRunSnapshot,
                     FullRunStatus,
                     GetWorldSnapshot,
@@ -199,6 +204,7 @@ namespace HollowKnightTAS.Core.Ipc
                     MovieDocument,
                     FullRunState,
                     FullRunMovieDocument,
+                    FullRunTraceData,
                     SceneCheckpointData,
                     WorldSnapshot,
                     ObjectDetails,

@@ -139,7 +139,12 @@ namespace HollowKnightTAS.Core.Movie
 
         public string ComputeMovieId(MovieV2Document movie)
         {
-            return Sha256Utility.ComputeUtf8Hex(WriteCanonical(movie));
+            return ComputeMovieIdFromCanonical(WriteCanonical(movie));
+        }
+
+        public string ComputeMovieIdFromCanonical(string canonicalText)
+        {
+            return Sha256Utility.ComputeUtf8Hex(canonicalText ?? throw new ArgumentNullException(nameof(canonicalText)));
         }
 
         private static bool TryReadLine(TextReader reader, ref long sourceBytes, out string line)

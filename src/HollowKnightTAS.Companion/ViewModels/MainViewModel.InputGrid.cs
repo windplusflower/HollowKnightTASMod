@@ -341,13 +341,27 @@ namespace HollowKnightTAS.Companion.ViewModels
         {
             if (IsRestorePresentationFrozen) return;
             var source = GridAny();
-            var total = source.V2Document != null ? InputGridEditor.Count(source.V2Document)
-                : InputGridEditor.Count(source.V1Document!);
+            if (source.V2Document != null)
+            {
+                RefreshInputGrid(source.V2Document, message);
+                return;
+            }
+            var total = InputGridEditor.Count(source.V1Document!);
             gridTotalFrames = total;
             gridPageStart = Math.Min(gridPageStart, Math.Max(0, total - 1));
-            InputRows = source.V2Document != null
-                ? new VirtualInputRows(source.V2Document, CurrentGridFrame)
-                : new VirtualInputRows(source.V1Document!, CurrentGridFrame);
+            InputRows = new VirtualInputRows(source.V1Document!, CurrentGridFrame);
+            OnPropertyChanged(nameof(InputRows));
+            GridStatus = $"共 {total} 帧。" + (message ?? "滚轮浏览完整序列；按住按键列拖动以连续编辑。未来帧下次播放／逐帧自动同步；过去帧需重放。");
+            InputGridRefreshed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void RefreshInputGrid(MovieV2Document document, string? message = null)
+        {
+            if (IsRestorePresentationFrozen) return;
+            var total = InputGridEditor.Count(document);
+            gridTotalFrames = total;
+            gridPageStart = Math.Min(gridPageStart, Math.Max(0, total - 1));
+            InputRows = new VirtualInputRows(document, CurrentGridFrame);
             OnPropertyChanged(nameof(InputRows));
             GridStatus = $"共 {total} 帧。" + (message ?? "滚轮浏览完整序列；按住按键列拖动以连续编辑。未来帧下次播放／逐帧自动同步；过去帧需重放。");
             InputGridRefreshed?.Invoke(this, EventArgs.Empty);
@@ -375,7 +389,7 @@ namespace HollowKnightTAS.Companion.ViewModels
             PushGridHistory(gridUndo, MovieText);
             gridRedo.Clear();
             MovieText = gridSource = result.CanonicalText;
-            RefreshInputGrid("v2 草稿已修改；未来帧下次播放／逐帧自动同步，过去帧需重放。");
+            RefreshInputGrid(result.Movie, "v2 草稿已修改；未来帧下次播放／逐帧自动同步，过去帧需重放。");
         }
 
         private static MovieV2Document SliceV2(MovieV2Document movie, long start, long count)

@@ -197,19 +197,19 @@ namespace HollowKnightTAS.Companion.ViewModels
         {
             return MovieFrameRate.Parse(text);
         }
-        private void EditGridDocument(MovieV2Document movie, bool withinGridOperation = false)
+        private MovieAnyEditorResult EditGridDocument(MovieV2Document movie, bool withinGridOperation = false)
         {
             if (gridApplying && !withinGridOperation) throw new InvalidOperationException("正在应用序列，请稍候。");
             gridHasUserEdits = true;
             earliestGridEdit = Math.Min(earliestGridEdit, GridCount == "非连续选区"
                 ? SelectedGridFrames.Min() : GridIndex());
-            var text = new MovieV2Codec().WriteCanonical(movie);
-            var result = movieEditor.ValidateAny(text);
+            var result = movieEditor.ValidateAny(new MovieV2Codec().WriteCanonical(movie));
             if (!result.Success) throw new InvalidOperationException(result.Diagnostics[0].Message);
             PushGridHistory(gridUndo, MovieText);
             gridRedo.Clear();
-            MovieText = gridSource = text;
-            RefreshInputGrid("草稿已修改；未来帧下次播放／逐帧自动同步，过去帧需重放。Ctrl+Z 撤销。");
+            MovieText = gridSource = result.CanonicalText;
+            RefreshInputGrid(result.V2Document!, "草稿已修改；未来帧下次播放／逐帧自动同步，过去帧需重放。Ctrl+Z 撤销。");
+            return result;
         }
         public void PaintGrid(long start, long end, string action, bool held)
             => PaintGridCore(start, end, action, held, withinGridOperation: false);

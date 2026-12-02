@@ -111,7 +111,8 @@ namespace HollowKnightTAS.Core.Movie
         {
             var report = validator.Validate(movie, MovieV2ValidationContext.CreateDefault());
             if (!report.Success) return new MovieV2EditResult(false, movie, string.Empty, string.Empty, report.Diagnostics);
-            return new MovieV2EditResult(true, movie, codec.WriteCanonical(movie), codec.ComputeMovieId(movie),
+            var canonical = codec.WriteCanonical(movie);
+            return new MovieV2EditResult(true, movie, canonical, codec.ComputeMovieIdFromCanonical(canonical),
                 Array.Empty<MovieDiagnostic>());
         }
 
@@ -130,7 +131,7 @@ namespace HollowKnightTAS.Core.Movie
             if (!normalized.Success || normalized.Document == null)
                 return new MovieV2EditResult(false, source, baseline.CanonicalText, baseline.MovieId,
                     normalized.Diagnostics);
-            return new MovieV2EditResult(true, normalized.Document, text, codec.ComputeMovieId(normalized.Document),
+            return new MovieV2EditResult(true, normalized.Document, text, codec.ComputeMovieIdFromCanonical(text),
                 Array.Empty<MovieDiagnostic>());
         }
 

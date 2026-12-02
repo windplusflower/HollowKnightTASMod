@@ -163,6 +163,13 @@ namespace HollowKnightTAS.AgentBridge.Tests
             AssertRejects(seek, "{\"targetFrame\":-1}");
             AssertRejects(seek, "{}");
 
+            Assert.IsTrue(McpCatalog.TryGetTool("hktas_trace", out var trace));
+            using (var validTrace = JsonDocument.Parse("{\"frames\":120,\"sampleInterval\":2,\"stopOnDamage\":true,\"stopOnSceneChange\":true,\"stopOnBossDeath\":false}"))
+                Assert.IsTrue(McpStdioServer.ValidateArguments(trace, validTrace.RootElement, out var traceErr), traceErr);
+            AssertRejects(trace, "{\"frames\":0}");
+            AssertRejects(trace, "{\"frames\":2001}");
+            AssertRejects(trace, "{}");
+
             Assert.IsTrue(McpCatalog.TryGetTool("hktas_edit_inputs", out var edit));
             using (var validEdit = JsonDocument.Parse("{\"operation\":\"paint\",\"startFrame\":10,\"endFrame\":15,\"action\":\"Jump\",\"held\":true}"))
                 Assert.IsTrue(McpStdioServer.ValidateArguments(edit, validEdit.RootElement, out var editErr), editErr);
@@ -217,6 +224,9 @@ namespace HollowKnightTAS.AgentBridge.Tests
             using var validFsms = JsonDocument.Parse("{\"view\":\"fsms\"}");
             Assert.IsTrue(McpStdioServer.ValidateArguments(
                 world, validFsms.RootElement, out var fsmsError), fsmsError);
+            using var validCombat = JsonDocument.Parse("{\"view\":\"combat\"}");
+            Assert.IsTrue(McpStdioServer.ValidateArguments(
+                world, validCombat.RootElement, out var combatError), combatError);
             using var invalidWorld = JsonDocument.Parse("{\"limit\":129}");
             Assert.IsFalse(McpStdioServer.ValidateArguments(
                 world, invalidWorld.RootElement, out _));

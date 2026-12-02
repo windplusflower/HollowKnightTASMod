@@ -67,6 +67,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 catch { overlay?.Dispose(); throw; }
                 videoRange = range;
                 // A previously scheduled seek must not interrupt the selected capture range.
+                activeTrace.Cancel();
                 pauseAtMovieFrame = -1;
                 return videoCapture.OperationId;
             });

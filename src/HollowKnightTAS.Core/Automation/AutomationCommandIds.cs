@@ -42,6 +42,7 @@ namespace HollowKnightTAS.Core.Automation
         public const string StopRecording = "stopRecording";
         public const string FullRunUpdateMovie = "fullRunUpdateMovie";
         public const string FullRunSeek = "fullRunSeek";
+        public const string FullRunTrace = "fullRunTrace";
         public const string FullRunSnapshot = "fullRunSnapshot";
         public const string FullRunStatus = "fullRunStatus";
         public const string BeginFullRunRecording = "beginFullRunRecording";
@@ -126,6 +127,7 @@ namespace HollowKnightTAS.Core.Automation
                     StopRecording,
                     FullRunUpdateMovie,
                     FullRunSeek,
+                    FullRunTrace,
                     FullRunSnapshot,
                     FullRunStatus,
                     BeginFullRunRecording,

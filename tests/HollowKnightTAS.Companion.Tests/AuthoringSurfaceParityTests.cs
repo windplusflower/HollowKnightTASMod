@@ -29,6 +29,7 @@ namespace HollowKnightTAS.Companion.Tests
                 Row(AutomationCommandIds.FullRunPause, "hktas_pause"),
                 Row(AutomationCommandIds.FullRunStop, "hktas_stop"),
                 Row(AutomationCommandIds.StudioFrameAction, "hktas_seek_frame"),
+                Row(AutomationCommandIds.FullRunTrace, "hktas_trace"),
                 Row(AutomationCommandIds.QuitGame, "hktas_quit_game"),
                 Row(AutomationCommandIds.StudioEditInputs, "hktas_edit_inputs"),
                 Row(AutomationCommandIds.FullRunUpdateMovie, "hktas_update_movie"),

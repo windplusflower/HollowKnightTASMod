@@ -212,6 +212,15 @@ namespace HollowKnightTAS.Runtime.FullRun
                     infoRng.Formatted, infoRng.RollTimes, infoRng.LastDelta));
             }
             if (fields.ContainsKey("watches")) throw new ArgumentException("watches requires the info view.");
+            if (string.Equals(view, "combat", StringComparison.Ordinal))
+            {
+                EnsureSceneObservationAllowed();
+                return observationQueue.Invoke(frame =>
+                {
+                    EnsureSceneObservationAllowed();
+                    return RuntimeCombatObserver.CaptureResponse(frame, movieFrame);
+                });
+            }
             if (view != "world" && view != "all" && view != "colliders" && view != "fsmCatalog") throw new ArgumentException("Unknown observation view.");
             EnsureSceneObservationAllowed();
             var inactive = Value("includeInactive", "false");
@@ -292,6 +301,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         private decimal recordingFrameRate = 50;
         private decimal activeFrameRate = 50;
         private long pauseAtMovieFrame = -1;
+        private readonly RuntimeFullRunTrace activeTrace = new RuntimeFullRunTrace();
         private int timingRunIndex;
         private long timingRunStart;
         public void ConfigureTiming(decimal fps, long target)
@@ -306,8 +316,53 @@ namespace HollowKnightTAS.Runtime.FullRun
             if (IsVideoExportActive) throw new InvalidOperationException("Finish or cancel video export before seeking the Movie.");
             if (!clock.IsPaused || clock.CurrentFrameIndex != expectedNativeFrame || target <= movieFrame)
                 throw new InvalidOperationException("Target requires a paused boundary and a future Movie frame.");
+            activeTrace.Cancel();
             restoreDrawing.Dispose();
             pauseAtMovieFrame = target;
+        }
+
+        public void StartTrace(IReadOnlyDictionary<string, string> fields)
+        {
+            ValidateObservationFields(fields, "frames", "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame");
+            if (IsVideoExportActive)
+                throw new InvalidOperationException("Finish or cancel video export before tracing the Movie.");
+            if (!clock.IsPaused || !inputReady || (mode != "Recording" && mode != "Replay"))
+                throw new InvalidOperationException("Trace requires a paused input-ready Recording or Replay boundary.");
+            if (mode == "Replay" && movieFrame >= replayLength)
+                throw new InvalidOperationException("Replay is already at the end of the Movie.");
+            if (fields.TryGetValue("expectedNativeFrame", out var expectedText))
+            {
+                var expectedNativeFrame = long.Parse(expectedText, CultureInfo.InvariantCulture);
+                if (clock.CurrentFrameIndex != expectedNativeFrame)
+                    throw new InvalidOperationException("Expected native frame is stale; pause and obtain current state.");
+            }
+            if (!fields.TryGetValue("frames", out var framesText)
+                || !int.TryParse(framesText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frames)
+                || frames < 1 || frames > 2000)
+                throw new ArgumentOutOfRangeException("frames", "frames must be in [1,2000].");
+            var sampleInterval = 2;
+            if (fields.TryGetValue("sampleInterval", out var intervalText)
+                && (!int.TryParse(intervalText, NumberStyles.Integer, CultureInfo.InvariantCulture, out sampleInterval)
+                    || sampleInterval < 1 || sampleInterval > 60))
+                throw new ArgumentOutOfRangeException("sampleInterval", "sampleInterval must be in [1,60].");
+            var stopOnDamage = !fields.TryGetValue("stopOnDamage", out var damageText) || bool.Parse(damageText);
+            var stopOnSceneChange = !fields.TryGetValue("stopOnSceneChange", out var sceneText) || bool.Parse(sceneText);
+            var stopOnBossDeath = fields.TryGetValue("stopOnBossDeath", out var bossText) && bool.Parse(bossText);
+            EnsureSceneObservationAllowed();
+
+            observationQueue.Invoke(nativeFrame =>
+            {
+                EnsureSceneObservationAllowed();
+                activeTrace.Start(movieFrame, nativeFrame, frames, sampleInterval, stopOnDamage, stopOnSceneChange, stopOnBossDeath);
+                return true;
+            });
+            restoreDrawing.Dispose();
+            pauseAtMovieFrame = movieFrame + frames;
+        }
+
+        public Dictionary<string, string> GetTrace()
+        {
+            return activeTrace.BuildResponse(sessionDirectory);
         }
 
         public string SnapshotMovie()
@@ -916,7 +971,10 @@ namespace HollowKnightTAS.Runtime.FullRun
                 loadingGameplayOracle?.Completed();
                 actualDSuffixOracle?.Completed();
                 clock.ReportMovieFrameCompleted();
-                if (movieFrame == pauseAtMovieFrame)
+                bool tracePaused = false;
+                if (activeTrace.Active && !IsVideoExportActive && (mode == "Recording" || mode == "Replay"))
+                    tracePaused = activeTrace.OnMovieFrameCompleted(completed, movieFrame);
+                if (tracePaused || movieFrame == pauseAtMovieFrame)
                 {
                     if (actualDSuffixOracle?.CompletedSuccessfully == true && movieFrame == actualDSuffixEnd)
                         LoadingSerialSceneProbe.EndPoolDiagnostic();
@@ -943,6 +1001,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 }
                 if (mode == "Replay" && movieFrame == replayLength)
                 {
+                    if (activeTrace.Active)
+                        activeTrace.Finish(completed, movieFrame, "replayEnd");
                     if (editableReplay)
                     {
                         // Live edits must stay resumable in this process. Finished is
@@ -1046,7 +1106,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             inputReady = true;
             // The bootstrap PlayerLoop installs input without consuming Movie frame 0.
             // Honour a zero target here so full-video export can include its first input.
-            if (pauseAtMovieFrame == 0) { restoreDrawing.Dispose(); pauseAtMovieFrame = -1; clock.RequestPause(); }
+            if (pauseAtMovieFrame == 0) { activeTrace.Cancel(); restoreDrawing.Dispose(); pauseAtMovieFrame = -1; clock.RequestPause(); }
         }
 
         private System.Collections.IEnumerator OnReturnToMainMenu(
@@ -1161,6 +1221,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             mode = "Failed";
             error = detail;
             mismatchCount++;
+            activeTrace.Cancel();
             // An input or before-frame failure may prevent OnNativeCompleted from
             // running at all. Stop offline audio before faulting the native gate,
             // because that gate no longer services the observation queue in Fault.

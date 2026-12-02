@@ -171,6 +171,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                                 }
 
                                 ClearCheckpointCapture();
+                                activeTrace.Cancel();
                                 restoreDrawing.Dispose();
                                 pauseAtMovieFrame = -1;
                                 checkpointRestoreActiveId = checkpointId;

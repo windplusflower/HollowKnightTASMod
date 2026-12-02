@@ -620,6 +620,13 @@ namespace HollowKnightTAS.AgentBridge
                         arguments,
                         "Paused",
                         cancellationToken);
+                case "hktas_trace":
+                    return await ExecuteWriteFlatAsync(
+                        AutomationCommandIds.FullRunTrace,
+                        AutomationScope.ControlPlayback,
+                        arguments,
+                        "Paused",
+                        cancellationToken);
                 case "hktas_quit_game":
                     return await ExecuteWriteFlatAsync(
                         AutomationCommandIds.QuitGame,

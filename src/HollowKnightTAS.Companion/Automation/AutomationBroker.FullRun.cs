@@ -168,7 +168,7 @@ namespace HollowKnightTAS.Companion.Automation
                         if (command.Arguments.TryGetValue("watches", out var watches))
                             fields["watches"] = watches;
                     }
-                    else
+                    else if (view != "combat")
                     {
                         fields["snapshotId"] = ArgumentOrDefault(command, "snapshotId", string.Empty);
                         fields["includeInactive"] = ArgumentOrDefault(command, "includeInactive", "false");

@@ -63,7 +63,7 @@ namespace HollowKnightTAS.AgentBridge
                     true),
                 Tool(
                     "hktas_get_world_snapshot",
-                    "Read a bounded immutable FullRun v2 world/FSM/info snapshot (view: world, all, colliders, fsmCatalog, fsms, info).",
+                    "Read a bounded immutable FullRun v2 world/FSM/info/combat snapshot (view: world, all, colliders, fsmCatalog, fsms, info, combat).",
                     Schema(
                         Props(
                             ("snapshotId", String(96)),
@@ -176,6 +176,19 @@ namespace HollowKnightTAS.AgentBridge
                             ("action", String(16)),
                             ("expectedNativeFrame", Integer(0))),
                         new[] { "targetFrame" }),
+                    false),
+                Tool(
+                    "hktas_trace",
+                    "Run up to frames (1..2000) in-process at full speed, sampling combat snapshots and auto-pausing on stop conditions.",
+                    Schema(
+                        Props(
+                            ("frames", Integer(1, 2000)),
+                            ("sampleInterval", Integer(1, 60)),
+                            ("stopOnDamage", Boolean()),
+                            ("stopOnSceneChange", Boolean()),
+                            ("stopOnBossDeath", Boolean()),
+                            ("expectedNativeFrame", Integer(0))),
+                        new[] { "frames" }),
                     false),
                 Tool(
                     "hktas_quit_game",

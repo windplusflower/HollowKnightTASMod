@@ -3314,6 +3314,10 @@ namespace HollowKnightTAS.Companion.Automation
                 case AutomationCommandIds.FullRunSeek:
                     required = new[] { "expectedNativeFrame", "targetFrame" };
                     break;
+                case AutomationCommandIds.FullRunTrace:
+                    required = new[] { "frames" };
+                    optional = new[] { "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame" };
+                    break;
                 case AutomationCommandIds.FullRunStop:
                 case AutomationCommandIds.FullRunStep:
                 case AutomationCommandIds.FullRunPlay:
@@ -3622,6 +3626,25 @@ namespace HollowKnightTAS.Companion.Automation
                         && !TryInt64(frameExpectedNative, 0, long.MaxValue, out _))
                         return "expectedNativeFrame must be a non-negative Int64.";
                     break;
+                case AutomationCommandIds.FullRunTrace:
+                    if (!TryInt64(arguments["frames"], 1, 2000, out _))
+                        return "frames must be in [1,2000].";
+                    if (arguments.TryGetValue("sampleInterval", out var traceInterval)
+                        && !TryInt64(traceInterval, 1, 60, out _))
+                        return "sampleInterval must be in [1,60].";
+                    if (arguments.TryGetValue("stopOnDamage", out var traceStopDamage)
+                        && traceStopDamage != "true" && traceStopDamage != "false")
+                        return "stopOnDamage must be true or false.";
+                    if (arguments.TryGetValue("stopOnSceneChange", out var traceStopScene)
+                        && traceStopScene != "true" && traceStopScene != "false")
+                        return "stopOnSceneChange must be true or false.";
+                    if (arguments.TryGetValue("stopOnBossDeath", out var traceStopBoss)
+                        && traceStopBoss != "true" && traceStopBoss != "false")
+                        return "stopOnBossDeath must be true or false.";
+                    if (arguments.TryGetValue("expectedNativeFrame", out var traceExpectedNative)
+                        && !TryInt64(traceExpectedNative, 0, long.MaxValue, out _))
+                        return "expectedNativeFrame must be a non-negative Int64.";
+                    break;
                 case AutomationCommandIds.StudioSaveTimelineNode:
                     if (arguments.TryGetValue("frame", out var saveFrame)
                         && saveFrame != "-1"
@@ -3671,8 +3694,9 @@ namespace HollowKnightTAS.Companion.Automation
                         && view != "colliders"
                         && view != "fsmCatalog"
                         && view != "fsms"
-                        && view != "info")
-                        return "view must be world, all, colliders, fsmCatalog, fsms, or info.";
+                        && view != "info"
+                        && view != "combat")
+                        return "view must be world, all, colliders, fsmCatalog, fsms, info, or combat.";
                     if (arguments.TryGetValue("watches", out var watches) && watches.Length > 20000)
                         return "watches must be at most 20000 characters.";
                     if (arguments.TryGetValue("includeInactive", out var includeInactive)
@@ -4652,6 +4676,7 @@ namespace HollowKnightTAS.Companion.Automation
                 case AutomationCommandIds.FullRunStatus:
                 case AutomationCommandIds.FullRunSnapshot:
                 case AutomationCommandIds.FullRunMovie:
+                case AutomationCommandIds.FullRunTrace:
                 case AutomationCommandIds.ValidateMoviePatch:
                     return false;
                 default:

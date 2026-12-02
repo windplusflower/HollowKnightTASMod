@@ -1232,6 +1232,15 @@ namespace HollowKnightTAS.Runtime.Ipc
                     session.SetPauseTarget(long.Parse(command.Fields["targetFrame"], CultureInfo.InvariantCulture),
                         long.Parse(command.Fields["expectedNativeFrame"], CultureInfo.InvariantCulture));
                     return "Movie pause target set.";
+                case IpcMessageTypes.FullRunStartTrace:
+                    session.StartTrace(command.Fields);
+                    return "Full-run trace started.";
+                case IpcMessageTypes.FullRunGetTrace:
+                    RequireFields(command.Fields, "requestId");
+                    var traceData = session.GetTrace();
+                    traceData["requestId"] = command.Fields["requestId"];
+                    Publish(IpcMessageTypes.FullRunTraceData, traceData);
+                    return "Full-run trace published.";
                 case IpcMessageTypes.GetWorldSnapshot:
                     var world = session.ObserveWorld(command.Fields);
                     world["requestId"] = command.Fields["requestId"];

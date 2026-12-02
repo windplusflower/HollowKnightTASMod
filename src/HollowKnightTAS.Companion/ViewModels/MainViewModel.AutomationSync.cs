@@ -97,6 +97,7 @@ namespace HollowKnightTAS.Companion.ViewModels
             var stop = id == AutomationCommandIds.FullRunStop;
             var studioManaged = id == AutomationCommandIds.StudioEditInputs
                 || id == AutomationCommandIds.StudioFrameAction
+                || id == AutomationCommandIds.FullRunTrace
                 || id == AutomationCommandIds.StudioSaveTimelineNode
                 || id == AutomationCommandIds.StudioRestoreTimelineNode
                 || id == AutomationCommandIds.StudioSwitchWorldline
@@ -463,6 +464,9 @@ namespace HollowKnightTAS.Companion.ViewModels
                     case AutomationCommandIds.StudioEditInputs:
                         return ExecuteStudioEditInputs(command, clientKey);
 
+                    case AutomationCommandIds.FullRunTrace:
+                        return await ExecuteStudioFullRunTraceAsync(command);
+
                     case AutomationCommandIds.StudioFrameAction:
                     {
                         var targetFrame = long.Parse(command.Arguments["targetFrame"], CultureInfo.InvariantCulture);
@@ -701,12 +705,171 @@ namespace HollowKnightTAS.Companion.ViewModels
             }
         }
 
+        private async Task<AutomationResultEnvelope> ExecuteStudioFullRunTraceAsync(AutomationCommandEnvelope command)
+        {
+            if (fullRunMovies?.IsPending != true)
+                return StudioResult(command, false, "PreconditionFailed", "Trace requires a Studio-managed FullRun v2 session.");
+            if (startupBoot?.IsWaiting != true)
+                return StudioResult(command, false, "PreconditionFailed", "Pause before starting a trace.");
+            if (SelectedSession?.Client is not { IsConnected: true } session)
+                return StudioResult(command, false, "RuntimeNotReady", "The full-run Runtime has not connected yet.");
+
+            startupBoot.Refresh();
+            if (command.Arguments.TryGetValue("expectedNativeFrame", out var expectedNativeText)
+                && long.Parse(expectedNativeText, CultureInfo.InvariantCulture) != startupBoot.NativeCompletedFrames)
+                return StudioResult(command, false, "NativeFrameMismatch", "Expected native frame is stale.");
+            if (startupBoot.NativeCompletedFrames == 0)
+            {
+                if (gridHasUserEdits && earliestGridEdit == 0)
+                    return StudioResult(command, false, "StudioReplayRequired", "启动第 0 帧的输入已修改，请先应用草稿。");
+                var first = await fullRunMovies.StepAsync(0, CancellationToken.None);
+                if (first.Mode == "Fault")
+                    return StudioResult(command, false, "Fault", first.Error);
+                await ReadReadyFrameSnapshotAsync();
+            }
+            if (fullRunMovies.Mode == "Completed")
+                return StudioResult(command, false, "PreconditionFailed", "Replay has already finished; seek or restore before tracing.");
+
+            await ApplyPendingInputsAsync(withinGridOperation: true);
+            startupBoot.Refresh();
+            session = SelectedSession?.Client;
+            if (session == null || !session.IsConnected)
+                return StudioResult(command, false, "RuntimeNotReady", "The full-run Runtime disconnected.");
+
+            var traceFields = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["requestId"] = Guid.NewGuid().ToString("N"),
+                ["frames"] = command.Arguments["frames"],
+                ["expectedNativeFrame"] = startupBoot.NativeCompletedFrames.ToString(CultureInfo.InvariantCulture)
+            };
+            if (command.Arguments.TryGetValue("sampleInterval", out var sampleInterval))
+                traceFields["sampleInterval"] = sampleInterval;
+            if (command.Arguments.TryGetValue("stopOnDamage", out var stopOnDamage))
+                traceFields["stopOnDamage"] = stopOnDamage;
+            if (command.Arguments.TryGetValue("stopOnSceneChange", out var stopOnSceneChange))
+                traceFields["stopOnSceneChange"] = stopOnSceneChange;
+            if (command.Arguments.TryGetValue("stopOnBossDeath", out var stopOnBossDeath))
+                traceFields["stopOnBossDeath"] = stopOnBossDeath;
+
+            await SendRuntimeTraceCommandAsync(session, IpcMessageTypes.FullRunStartTrace,
+                traceFields, IpcMessageTypes.CommandAccepted, CancellationToken.None);
+            EnsureAutoSceneCheckpointCapture(session);
+            var started = await fullRunMovies.RunAsync(startupBoot.NativeCompletedFrames, CancellationToken.None);
+            if (started.Mode == "Fault")
+                throw new InvalidOperationException(started.Error);
+
+            var deadline = DateTime.UtcNow.AddMinutes(5);
+            while (true)
+            {
+                startupBoot.Refresh();
+                if (startupBoot.FullRunFaultCode != 0)
+                    throw new InvalidOperationException("播放遇到原生错误：" + startupBoot.FullRunFaultCode);
+                if (startupBoot.IsWaiting || fullRunMovies.IsTerminal)
+                    break;
+                if (DateTime.UtcNow >= deadline)
+                    throw new TimeoutException("Trace 等待暂停超时。");
+                await Task.Delay(50);
+            }
+
+            var traceResponse = await SendRuntimeTraceCommandAsync(session, IpcMessageTypes.FullRunGetTrace,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["requestId"] = Guid.NewGuid().ToString("N")
+                },
+                IpcMessageTypes.FullRunTraceData,
+                CancellationToken.None);
+
+            var traceJson = traceResponse.TryGetValue("traceJson", out var inlineJson) ? inlineJson : string.Empty;
+            var tracePath = traceResponse.TryGetValue("tracePath", out var pathValue) ? pathValue : string.Empty;
+            if (string.IsNullOrEmpty(traceJson) && !string.IsNullOrEmpty(tracePath))
+            {
+                var fullTracePath = Path.GetFullPath(tracePath);
+                var shadowRoot = Path.GetFullPath(fullRunMovies.ShadowRoot) + Path.DirectorySeparatorChar;
+                if (!fullTracePath.StartsWith(shadowRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Trace output path is outside the protected shadow root.");
+                traceJson = await File.ReadAllTextAsync(fullTracePath, new UTF8Encoding(false, true));
+            }
+
+            var stopReason = traceResponse.TryGetValue("stopReason", out var reasonValue) ? reasonValue : string.Empty;
+            if (startupBoot.IsWaiting)
+            {
+                var finalSnapshot = await ReadReadyFrameSnapshotAsync();
+                currentFullRunMovieFrame = finalSnapshot.Frame;
+                TrackGridFrame(finalSnapshot.Frame, true);
+                GridStatus = $"Trace 已于第 {finalSnapshot.Frame} 帧暂停（{stopReason}）。";
+            }
+            else
+            {
+                GridStatus = $"Trace 已结束（{stopReason}）。";
+            }
+
+            return StudioResult(command, true, "Ok", GridStatus, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["startFrame"] = traceResponse["startFrame"],
+                ["endFrame"] = traceResponse["endFrame"],
+                ["nativeFrame"] = traceResponse["nativeFrame"],
+                ["stopReason"] = stopReason,
+                ["sampleCount"] = traceResponse["sampleCount"],
+                ["traceJson"] = traceJson
+            });
+        }
+
+        private static async Task<IReadOnlyDictionary<string, string>> SendRuntimeTraceCommandAsync(
+            Services.RuntimeSessionClient session,
+            string messageType,
+            IReadOnlyDictionary<string, string> fields,
+            string expectedResponseType,
+            CancellationToken cancellationToken)
+        {
+            if (!fields.TryGetValue("requestId", out var requestId) || string.IsNullOrWhiteSpace(requestId))
+                throw new ArgumentException("Trace requestId is required.", nameof(fields));
+            var completion = new TaskCompletionSource<IReadOnlyDictionary<string, string>>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            void Received(object? sender, IpcEnvelope envelope)
+            {
+                if (envelope.MessageType != expectedResponseType
+                    && envelope.MessageType != IpcMessageTypes.CommandRejected
+                    && envelope.MessageType != IpcMessageTypes.Fault)
+                    return;
+                var payload = IpcPayloadCodec.TryDeserialize(envelope.PayloadUtf8);
+                if (!payload.Success || payload.Fields == null
+                    || !payload.Fields.TryGetValue("requestId", out var responseId)
+                    || !string.Equals(responseId, requestId, StringComparison.Ordinal))
+                    return;
+                if (envelope.MessageType == expectedResponseType)
+                    completion.TrySetResult(payload.Fields);
+                else
+                    completion.TrySetException(new InvalidOperationException(
+                        payload.Fields.TryGetValue("detail", out var detail) ? detail : envelope.MessageType));
+            }
+
+            session.EnvelopeReceived += Received;
+            try
+            {
+                await session.SendCommandAsync(messageType, fields, cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                return await completion.Task.WaitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException(messageType + " request timed out.");
+            }
+            finally
+            {
+                session.EnvelopeReceived -= Received;
+            }
+        }
+
         private AutomationResultEnvelope ExecuteStudioEditInputs(AutomationCommandEnvelope command, string clientKey)
         {
             var op = command.Arguments["operation"];
-            var doc = GridAny().V2Document
+            var initialAny = GridAny();
+            var doc = initialAny.V2Document
                 ?? throw new InvalidOperationException("当前没有有效的 v2 Movie。");
             var timelineEditor = new MovieV2TimelineEditor();
+            MovieV2Document? updatedDoc = null;
+            string? updatedMovieId = null;
 
             SuppressBulkGridSelection = true;
             try
@@ -725,9 +888,18 @@ namespace HollowKnightTAS.Companion.ViewModels
                             : start;
                         var total = InputGridEditor.Count(doc);
                         var maxFrame = Math.Max(start, end);
+                        var workingDoc = doc;
                         if (maxFrame >= total)
-                            AppendGridBlankFrames(maxFrame + 1, withinGridOperation: true);
-                        PaintGridCore(start, end, action, heldText == "true", withinGridOperation: true);
+                            workingDoc = AppendBlankRunsInMemory(workingDoc, total, maxFrame + 1);
+                        var first = Math.Min(start, end);
+                        var count = Math.Abs(end - start) + 1;
+                        GridStart = first.ToString(CultureInfo.InvariantCulture);
+                        GridCount = count.ToString(CultureInfo.InvariantCulture);
+                        var edit = EditGridDocument(
+                            MovieV2RangeEditor.Paint(workingDoc, first, count, action, heldText == "true"),
+                            withinGridOperation: true);
+                        updatedDoc = edit.V2Document!;
+                        updatedMovieId = edit.MovieId;
                         break;
                     }
 
@@ -744,28 +916,52 @@ namespace HollowKnightTAS.Companion.ViewModels
 
                         if (items[0].TryGetProperty("startFrame", out _))
                         {
+                            var ranges = new List<(long Start, long End, bool Held, List<string> Actions)>(items.Length);
+                            long minStart = long.MaxValue;
+                            long maxFrame = -1;
                             foreach (var item in items)
                             {
                                 var start = item.GetProperty("startFrame").GetInt64();
                                 var end = item.TryGetProperty("endFrame", out var endEl) ? endEl.GetInt64() : start;
                                 var held = !item.TryGetProperty("held", out var heldEl) || heldEl.GetBoolean();
-                                var total = InputGridEditor.Count(GridAny().V2Document!);
-                                if (Math.Max(start, end) >= total)
-                                    AppendGridBlankFrames(Math.Max(start, end) + 1, withinGridOperation: true);
+                                var actions = new List<string>();
                                 if (item.TryGetProperty("actions", out var actionsEl) && actionsEl.ValueKind == JsonValueKind.Array)
                                 {
                                     foreach (var act in actionsEl.EnumerateArray())
-                                        PaintGridCore(start, end, act.GetString()!, held, withinGridOperation: true);
+                                        actions.Add(act.GetString()!);
                                 }
                                 else if (item.TryGetProperty("action", out var actEl))
                                 {
-                                    PaintGridCore(start, end, actEl.GetString()!, held, withinGridOperation: true);
+                                    actions.Add(actEl.GetString()!);
                                 }
                                 else
                                 {
                                     throw new InvalidOperationException("每个区间项需要 action 或 actions。");
                                 }
+
+                                minStart = Math.Min(minStart, Math.Min(start, end));
+                                maxFrame = Math.Max(maxFrame, Math.Max(start, end));
+                                ranges.Add((start, end, held, actions));
                             }
+
+                            var workingDoc = doc;
+                            var total = InputGridEditor.Count(workingDoc);
+                            if (maxFrame >= total)
+                                workingDoc = AppendBlankRunsInMemory(workingDoc, total, maxFrame + 1);
+
+                            foreach (var range in ranges)
+                            {
+                                var first = Math.Min(range.Start, range.End);
+                                var count = Math.Abs(range.End - range.Start) + 1;
+                                foreach (var actionName in range.Actions)
+                                    workingDoc = MovieV2RangeEditor.Paint(workingDoc, first, count, actionName, range.Held);
+                            }
+
+                            GridStart = minStart.ToString(CultureInfo.InvariantCulture);
+                            GridCount = (maxFrame - minStart + 1).ToString(CultureInfo.InvariantCulture);
+                            var edit = EditGridDocument(workingDoc, withinGridOperation: true);
+                            updatedDoc = edit.V2Document!;
+                            updatedMovieId = edit.MovieId;
                         }
                         else
                         {
@@ -818,18 +1014,20 @@ namespace HollowKnightTAS.Companion.ViewModels
                             var replaceCount = command.Arguments.TryGetValue("count", out var cntText)
                                 ? long.Parse(cntText, CultureInfo.InvariantCulture)
                                 : spanFrames;
-                            var currentDoc = GridAny().V2Document!;
+                            var currentDoc = doc;
                             var total = InputGridEditor.Count(currentDoc);
                             if (start > total)
                             {
-                                AppendGridBlankFrames(start, withinGridOperation: true);
-                                currentDoc = GridAny().V2Document!;
+                                currentDoc = AppendBlankRunsInMemory(currentDoc, total, start);
                                 total = InputGridEditor.Count(currentDoc);
                             }
                             var effectiveReplace = Math.Min(Math.Max(0, replaceCount), Math.Max(0, total - start));
                             GridStart = start.ToString(CultureInfo.InvariantCulture);
                             GridCount = spanFrames.ToString(CultureInfo.InvariantCulture);
-                            EditGrid(timelineEditor.ReplaceFrames(currentDoc, start, effectiveReplace, newRuns));
+                            var editResult = timelineEditor.ReplaceFrames(currentDoc, start, effectiveReplace, newRuns);
+                            EditGrid(editResult);
+                            updatedDoc = editResult.Movie;
+                            updatedMovieId = editResult.MovieId;
                         }
                         break;
                     }
@@ -843,10 +1041,13 @@ namespace HollowKnightTAS.Companion.ViewModels
                             ? MovieFrameRate.Parse(fText) : ParseFrameRate(DefaultFrameRate);
                         GridStart = start.ToString(CultureInfo.InvariantCulture);
                         GridCount = count.ToString(CultureInfo.InvariantCulture);
-                        EditGrid(timelineEditor.InsertFrames(doc, start, new[]
+                        var editResult = timelineEditor.InsertFrames(doc, start, new[]
                         {
                             new NativeFrameRun(count, Array.Empty<GameInputSample>(), new MovieSourceSpan("<blank>", 1, 1, 1), fps, true)
-                        }));
+                        });
+                        EditGrid(editResult);
+                        updatedDoc = editResult.Movie;
+                        updatedMovieId = editResult.MovieId;
                         break;
                     }
 
@@ -857,7 +1058,10 @@ namespace HollowKnightTAS.Companion.ViewModels
                         var count = long.Parse(command.Arguments["count"], CultureInfo.InvariantCulture);
                         GridStart = start.ToString(CultureInfo.InvariantCulture);
                         GridCount = count.ToString(CultureInfo.InvariantCulture);
-                        EditGrid(timelineEditor.DeleteFrames(doc, start, count));
+                        var editResult = timelineEditor.DeleteFrames(doc, start, count);
+                        EditGrid(editResult);
+                        updatedDoc = editResult.Movie;
+                        updatedMovieId = editResult.MovieId;
                         break;
                     }
 
@@ -880,7 +1084,9 @@ namespace HollowKnightTAS.Companion.ViewModels
                         var fps = MovieFrameRate.Parse(command.Arguments["fps"]);
                         GridStart = start.ToString(CultureInfo.InvariantCulture);
                         GridCount = count.ToString(CultureInfo.InvariantCulture);
-                        EditGridDocument(MovieV2RangeEditor.SetFrameRate(doc, start, count, fps), withinGridOperation: true);
+                        var edit = EditGridDocument(MovieV2RangeEditor.SetFrameRate(doc, start, count, fps), withinGridOperation: true);
+                        updatedDoc = edit.V2Document!;
+                        updatedMovieId = edit.MovieId;
                         break;
                     }
 
@@ -932,17 +1138,33 @@ namespace HollowKnightTAS.Companion.ViewModels
             }
 
             RememberExternalDraft(clientKey);
-            var updatedDoc = GridAny().V2Document!;
+            if (updatedDoc == null || string.IsNullOrEmpty(updatedMovieId))
+            {
+                var updated = GridAny();
+                updatedDoc = updated.V2Document!;
+                updatedMovieId = updated.MovieId;
+            }
             var updatedTotal = InputGridEditor.Count(updatedDoc);
             return StudioResult(command, true, "Ok", GridStatus, new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["operation"] = op,
-                ["movieId"] = new MovieV2Codec().ComputeMovieId(updatedDoc),
+                ["movieId"] = updatedMovieId,
                 ["totalFrames"] = updatedTotal.ToString(CultureInfo.InvariantCulture),
                 ["earliestGridEdit"] = earliestGridEdit == long.MaxValue ? "-1" : earliestGridEdit.ToString(CultureInfo.InvariantCulture),
                 ["draftRequiresRestart"] = draftRequiresRestart ? "true" : "false",
                 ["gridHasUserEdits"] = gridHasUserEdits ? "true" : "false"
             });
+        }
+
+        private MovieV2Document AppendBlankRunsInMemory(MovieV2Document source, long currentTotal, long minimumTotal)
+        {
+            var count = Math.Min(Math.Max(500, minimumTotal - currentTotal), MovieProtocolV2.MaximumExpandedFrames - currentTotal);
+            if (count <= 0)
+                return source;
+            var runs = new List<NativeFrameRun>(source.Runs.Count + 1);
+            runs.AddRange(source.Runs);
+            runs.Add(new NativeFrameRun(count, Array.Empty<GameInputSample>(), new MovieSourceSpan("<blank>", 1, 1, 1), ParseFrameRate(DefaultFrameRate), true));
+            return new MovieV2Document(source.SourceName, source.Header, runs);
         }
 
         private static IReadOnlyList<GameInputSample> BuildSamplesForActions(IEnumerable<string> actions)
