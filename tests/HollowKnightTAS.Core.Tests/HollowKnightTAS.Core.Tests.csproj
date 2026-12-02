@@ -151,7 +151,6 @@
              Link="ReplaySave\ColdReplayPrefixPolicy.cs" />
     <Compile Include="..\..\src\HollowKnightTAS.Runtime\Inspector\WatchJsonLinesExporter.cs"
              Link="Inspector\WatchJsonLinesExporter.cs" />
-    <Compile Include="..\..\src\HollowKnightTAS.ReferenceObserver\ReferenceObserverOptions.cs" Link="ReferenceObserverOptions.cs" />
     <Compile Include="..\..\src\HollowKnightTAS.Runtime\Settings\TasGlobalSettings.cs"
              Link="Settings\TasGlobalSettings.cs" />
     <Compile Include="..\..\src\HollowKnightTAS.ClockPayload\DoublePhaseCorrection.cs"
@@ -181,9 +180,6 @@
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\fixtures\state\*"
           Link="fixtures\state\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\fixtures\routes\*"
-          Link="fixtures\routes\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\fixtures\verification\**\*"
           Link="fixtures\verification\%(RecursiveDir)%(Filename)%(Extension)"

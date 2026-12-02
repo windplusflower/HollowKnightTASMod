@@ -12,10 +12,10 @@ The complete release includes FFmpeg; exporting an MP4 only requires choosing an
 
 | Directory | Purpose |
 | --- | --- |
-| `src/` | Core source code (12 .NET projects) |
+| `src/` | Core source code (10 .NET projects) |
 | `native/` | Native frame clock, startup gate, and save-write guard C library (`HollowKnightTAS.ClockBridge`) |
 | `tests/` | Unit, protocol, and WPF UI test suites (`Core.Tests` / `Companion.Tests` / `AgentBridge.Tests` + `native/` C harnesses) |
-| `scripts/` | Top-level build/package/launch scripts; `verify/` preflight & Lean S0 checks; `harnesses/` host apps; `t24/` equivalence scripts |
+| `scripts/` | Top-level build & package scripts; `verify/` preflight & Lean S0 checks; `harnesses/` host apps |
 | `docs/` | Player manuals, AI control guides, build guides, and helper Mod compatibility list |
 | `fixtures/` | Minimal reusable inputs and test fixtures |
 | `packaging/` | Native build whitelist (`native-build-whitelist-v1.json`); build outputs go to git-ignored `publish/` and `staging/` |
@@ -33,7 +33,6 @@ The complete release includes FFmpeg; exporting an MP4 only requires choosing an
 | `HollowKnightTAS.Automation.Client` | External automation pipe client SDK |
 | `HollowKnightTAS.ClockInjector` / `ClockPayload` | Suspended-launch injector and native frame-gate / RNG bridge |
 | `HollowKnightTAS.NativeHost` / `BundleTool` | Native capability host and companion bundle signing CLI |
-| `HollowKnightTAS.GameObservation` / `ReferenceObserver` | Non-visual observation contracts and reference observer Mod |
 
 ## Build & Offline Checks
 

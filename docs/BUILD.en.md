@@ -14,7 +14,7 @@ Install the .NET 8 SDK, .NET Framework 4.7.2 targeting assemblies, PowerShell 7.
 | `native` | Native frame control, startup gate and save-write protection |
 | `tests` | Unit, protocol and WPF interface tests |
 | `fixtures` | Reusable test inputs and fixtures |
-| `scripts` | Build, packaging, verification scripts and harnesses (`verify/`, `harnesses/`, `t24/`) |
+| `scripts` | Build, packaging, verification scripts and harnesses (`verify/`, `harnesses/`) |
 | `packaging` | Companion build inputs and generated directories |
 
 From the repository root, copy the local configuration template and set both paths:
