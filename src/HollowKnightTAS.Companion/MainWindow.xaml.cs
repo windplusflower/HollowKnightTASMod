@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -32,6 +33,16 @@ namespace HollowKnightTAS.Companion
         private bool restoringGridSelection;
         private double? restoreScrollOffset;
         private bool closeSaved;
+        private readonly InputGridLayoutSettings inputGridLayout;
+        private readonly DispatcherTimer inputGridLayoutSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(350)
+        };
+        private readonly HashSet<DataGridColumn> trackedGridColumns = new();
+        private readonly DependencyPropertyDescriptor? widthPropertyDescriptor =
+            DependencyPropertyDescriptor.FromProperty(DataGridColumn.WidthProperty, typeof(DataGridColumn));
+        private bool suppressInputGridLayoutTracking;
+        private bool inputGridLayoutDirty;
         private readonly DispatcherTimer gridFollowTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(200)
@@ -39,7 +50,10 @@ namespace HollowKnightTAS.Companion
 
         public MainWindow()
         {
+            inputGridLayout = InputGridLayoutSettings.Load();
+            inputGridLayoutSaveTimer.Tick += OnInputGridLayoutSaveTimerTick;
             InitializeComponent();
+            ApplyAndTrackInputGridLayout();
             PropertyChangedEventManager.AddHandler(UiText.Current, OnLanguageChanged, string.Empty);
             SourceInitialized += (_, _) =>
             {
@@ -86,8 +100,10 @@ namespace HollowKnightTAS.Companion
             };
             Closed += (_, _) =>
             {
+                PropertyChangedEventManager.RemoveHandler(UiText.Current, OnLanguageChanged, string.Empty);
                 globalHotkeys?.Dispose();
                 gridFollowTimer.Stop();
+                DisposeInputGridLayoutTracking();
                 if (DataContext is MainViewModel vm)
                 {
                     vm.DisposeInfoOverlay();
@@ -302,23 +318,129 @@ namespace HollowKnightTAS.Companion
                 RefreshInputBindingHeaders(vm);
         }
 
+        private void ApplyAndTrackInputGridLayout()
+        {
+            var previousSuppress = suppressInputGridLayoutTracking;
+            suppressInputGridLayoutTracking = true;
+            try
+            {
+                inputGridLayout.ApplyTo(InputGrid);
+            }
+            finally
+            {
+                suppressInputGridLayoutTracking = previousSuppress;
+            }
+
+            InputGrid.ColumnReordered += OnInputGridColumnReordered;
+            foreach (var column in InputGrid.Columns)
+                TrackGridColumn(column);
+        }
+
+        private void TrackGridColumn(DataGridColumn column)
+        {
+            if (widthPropertyDescriptor == null || !trackedGridColumns.Add(column))
+                return;
+            widthPropertyDescriptor.AddValueChanged(column, OnInputGridColumnWidthChanged);
+        }
+
+        private void UntrackGridColumn(DataGridColumn column)
+        {
+            if (widthPropertyDescriptor == null || !trackedGridColumns.Remove(column))
+                return;
+            widthPropertyDescriptor.RemoveValueChanged(column, OnInputGridColumnWidthChanged);
+        }
+
+        private void OnInputGridColumnReordered(object? sender, DataGridColumnEventArgs e)
+        {
+            if (suppressInputGridLayoutTracking)
+                return;
+            inputGridLayout.CaptureOrder(InputGrid);
+            ScheduleInputGridLayoutSave();
+        }
+
+        private void OnInputGridColumnWidthChanged(object? sender, EventArgs e)
+        {
+            if (suppressInputGridLayoutTracking || sender is not DataGridColumn column)
+                return;
+            var key = InputGridLayoutSettings.GetColumnKey(column);
+            if (key == null || !InputGridLayoutSettings.TryGetColumnWidth(column, out var width))
+                return;
+            inputGridLayout.ColumnWidths[key] = Math.Round(width, 2);
+            ScheduleInputGridLayoutSave();
+        }
+
+        private void ScheduleInputGridLayoutSave()
+        {
+            inputGridLayoutDirty = true;
+            inputGridLayoutSaveTimer.Stop();
+            inputGridLayoutSaveTimer.Start();
+        }
+
+        private void OnInputGridLayoutSaveTimerTick(object? sender, EventArgs e)
+        {
+            inputGridLayoutSaveTimer.Stop();
+            FlushInputGridLayoutSave();
+        }
+
+        private void FlushInputGridLayoutSave()
+        {
+            if (!inputGridLayoutDirty)
+                return;
+            inputGridLayoutDirty = false;
+            try
+            {
+                InputGridLayoutSettings.Save(inputGridLayout);
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Trace.WriteLine("InputGrid layout save failed: " + exception.Message);
+            }
+        }
+
+        private void DisposeInputGridLayoutTracking()
+        {
+            inputGridLayoutSaveTimer.Stop();
+            inputGridLayoutSaveTimer.Tick -= OnInputGridLayoutSaveTimerTick;
+            FlushInputGridLayoutSave();
+            InputGrid.ColumnReordered -= OnInputGridColumnReordered;
+            foreach (var column in trackedGridColumns.ToArray())
+                UntrackGridColumn(column);
+        }
+
         private void RefreshInputBindingHeaders(MainViewModel vm)
         {
-            foreach (var column in InputGrid.Columns.OfType<DataGridCheckBoxColumn>())
+            var previousSuppress = suppressInputGridLayoutTracking;
+            suppressInputGridLayoutTracking = true;
+            try
             {
-                var action = column.SortMemberPath;
-                if (HollowKnightTAS.Core.Movie.CustomKeyInput.TryAction(action, out _)) continue;
-                var known = vm.InputBindingLabels.TryGetValue(action, out var keys);
-                var label = known ? (string.IsNullOrWhiteSpace(keys) ? "—" : keys!) : "?";
-                var header = new TextBlock { Text = string.Join("/", label.Split(new[] { " / " }, StringSplitOptions.None).Select(KeyLabel.Compact)),
-                    FontFamily = InputGrid.FontFamily, FontSize = InputGrid.FontSize,
-                    ToolTip = UiText.T(action) + " · " + (known ? (label == "—" ? UiText.T("未绑定") : keys) : UiText.T("等待游戏按键设置")) };
-                header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                column.Header = header;
-                column.MinWidth = 32;
-                // SizeToHeader retains WPF's measured width across recycled headers.
-                // Recompute a pixel width from the key label so reloads cannot grow it.
-                column.Width = new DataGridLength(Math.Max(32, Math.Ceiling(header.DesiredSize.Width) + 20));
+                foreach (var column in InputGrid.Columns.OfType<DataGridCheckBoxColumn>())
+                {
+                    var action = column.SortMemberPath;
+                    if (HollowKnightTAS.Core.Movie.CustomKeyInput.TryAction(action, out _)) continue;
+                    var known = vm.InputBindingLabels.TryGetValue(action, out var keys);
+                    var label = known ? (string.IsNullOrWhiteSpace(keys) ? "—" : keys!) : "?";
+                    var header = new TextBlock { Text = string.Join("/", label.Split(new[] { " / " }, StringSplitOptions.None).Select(KeyLabel.Compact)),
+                        FontFamily = InputGrid.FontFamily, FontSize = InputGrid.FontSize,
+                        ToolTip = UiText.T(action) + " · " + (known ? (label == "—" ? UiText.T("未绑定") : keys) : UiText.T("等待游戏按键设置")) };
+                    header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    column.Header = header;
+                    column.MinWidth = 32;
+                    var key = InputGridLayoutSettings.GetColumnKey(column);
+                    if (key != null && inputGridLayout.ColumnWidths.TryGetValue(key, out var savedWidth))
+                    {
+                        column.Width = new DataGridLength(Math.Max(32, savedWidth));
+                    }
+                    else
+                    {
+                        // SizeToHeader retains WPF's measured width across recycled headers.
+                        // Recompute a pixel width from the key label so reloads cannot grow it.
+                        column.Width = new DataGridLength(Math.Max(32, Math.Ceiling(header.DesiredSize.Width) + 20));
+                    }
+                }
+            }
+            finally
+            {
+                suppressInputGridLayoutTracking = previousSuppress;
             }
         }
 
@@ -328,16 +450,32 @@ namespace HollowKnightTAS.Companion
             var existing = InputGrid.Columns.Where(c => c.SortMemberPath.StartsWith("Key:", StringComparison.Ordinal)).ToArray();
             var actions = keys.Select(HollowKnightTAS.Core.Movie.CustomKeyInput.Action).ToArray();
             if (existing.Select(c => c.SortMemberPath).SequenceEqual(actions)) return;
-            foreach (var column in existing) InputGrid.Columns.Remove(column);
-            foreach (var key in keys)
+            var previousSuppress = suppressInputGridLayoutTracking;
+            suppressInputGridLayoutTracking = true;
+            try
             {
-                var action = HollowKnightTAS.Core.Movie.CustomKeyInput.Action(key);
-                InputGrid.Columns.Add(new DataGridCheckBoxColumn
+                foreach (var column in existing)
                 {
-                    Header = KeyLabel.Compact(HollowKnightTAS.Core.Movie.CustomKeyInput.Names[key]), SortMemberPath = action,
-                    Binding = new System.Windows.Data.Binding("[" + action + "]") { Mode = System.Windows.Data.BindingMode.OneWay },
-                    Width = 75, ElementStyle = (Style)FindResource("TasGridCheckBoxStyle")
-                });
+                    UntrackGridColumn(column);
+                    InputGrid.Columns.Remove(column);
+                }
+                foreach (var key in keys)
+                {
+                    var action = HollowKnightTAS.Core.Movie.CustomKeyInput.Action(key);
+                    var column = new DataGridCheckBoxColumn
+                    {
+                        Header = KeyLabel.Compact(HollowKnightTAS.Core.Movie.CustomKeyInput.Names[key]), SortMemberPath = action,
+                        Binding = new System.Windows.Data.Binding("[" + action + "]") { Mode = System.Windows.Data.BindingMode.OneWay },
+                        Width = 75, ElementStyle = (Style)FindResource("TasGridCheckBoxStyle")
+                    };
+                    InputGrid.Columns.Add(column);
+                    TrackGridColumn(column);
+                }
+                inputGridLayout.ApplyTo(InputGrid);
+            }
+            finally
+            {
+                suppressInputGridLayoutTracking = previousSuppress;
             }
         }
 

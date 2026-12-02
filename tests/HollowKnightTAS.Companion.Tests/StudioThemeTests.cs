@@ -30,6 +30,9 @@ namespace HollowKnightTAS.Companion.Tests
             var originalInfoPath = infoPathProperty.GetValue(null);
             var infoTestPath = Path.Combine(AppContext.BaseDirectory, "info-theme-" + Guid.NewGuid().ToString("N") + ".json");
             infoPathProperty.SetValue(null, infoTestPath);
+            var originalGridLayoutPath = InputGridLayoutSettings.SettingPathOverride;
+            var gridLayoutTestPath = Path.Combine(AppContext.BaseDirectory, "grid-layout-theme-" + Guid.NewGuid().ToString("N") + ".json");
+            InputGridLayoutSettings.SettingPathOverride = gridLayoutTestPath;
             WpfTestApplication.Run(() =>
             {
                 MainWindow? window = null;
@@ -346,6 +349,8 @@ namespace HollowKnightTAS.Companion.Tests
                     else File.WriteAllBytes(languagePath, originalLanguage);
                     infoPathProperty.SetValue(null, originalInfoPath);
                     File.Delete(infoTestPath); File.Delete(infoTestPath + ".new");
+                    InputGridLayoutSettings.SettingPathOverride = originalGridLayoutPath;
+                    File.Delete(gridLayoutTestPath); File.Delete(gridLayoutTestPath + ".new");
                 }
             }, TimeSpan.FromSeconds(30), loadStudioTheme: true);
         }
