@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using HollowKnightTAS.Core.Inspector;
 using HollowKnightTAS.Core.Movie;
 using Newtonsoft.Json;
 
@@ -327,12 +328,32 @@ namespace HollowKnightTAS.Runtime.FullRun
         public double GameUpdateDeltaSeconds { get; set; }
         public double GameUpdateTimeSeconds { get; set; }
         public double ExecutedMovieSeconds { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public LeanS0InfoTimingState? InfoTiming { get; set; }
         public long MovieInputNativeOrigin { get; set; }
         public string NativeClockBase64 { get; set; } = string.Empty;
         public string ClockRandomBase64 { get; set; } = string.Empty;
         public string ClockObserverBase64 { get; set; } = string.Empty;
         public LeanS0InputEpochState InputEpoch { get; set; } = new LeanS0InputEpochState();
         public LeanS0FsmTimeState FsmTime { get; set; } = new LeanS0FsmTimeState();
+
+        internal LeanS0InfoTimingState RequireInfoTiming()
+            => InfoTiming
+                ?? throw new InvalidDataException("LeanS0 checkpoint is missing RT/GT timing state. Replay from Movie 0 to rebuild it.");
+    }
+
+    public sealed class LeanS0InfoTimingState
+    {
+        [JsonProperty(Required = Required.Always)]
+        public decimal RealSeconds { get; set; }
+        [JsonProperty(Required = Required.Always)]
+        public decimal GameSeconds { get; set; }
+        [JsonProperty(Required = Required.Always)]
+        public InfoGameState PreviousGameState { get; set; }
+        [JsonProperty(Required = Required.Always)]
+        public bool LookingForTeleport { get; set; }
+        [JsonProperty(Required = Required.Always)]
+        public string Error { get; set; } = string.Empty;
     }
 
     public sealed class LeanS0AudioCueState
@@ -579,6 +600,12 @@ namespace HollowKnightTAS.Runtime.FullRun
                 || packet.D3_MusicCue == null)
             {
                 throw new InvalidDataException("LeanS0 packet is missing one or more required carry categories.");
+            }
+            if (packet.C12_ControlPlane.InfoTiming is LeanS0InfoTimingState infoTiming
+                && (infoTiming.GameSeconds < 0 || infoTiming.GameSeconds > infoTiming.RealSeconds
+                    || !Enum.IsDefined(typeof(InfoGameState), infoTiming.PreviousGameState) || infoTiming.Error == null))
+            {
+                throw new InvalidDataException("LeanS0 C12_ControlPlane.InfoTiming is invalid.");
             }
             if (string.IsNullOrWhiteSpace(packet.C6_TransitionInfo.SceneName))
             {

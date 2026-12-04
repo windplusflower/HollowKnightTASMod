@@ -41,6 +41,7 @@ namespace HollowKnightTAS.Runtime.FullRun
         public double GameUpdateDeltaSeconds { get; set; }
         public double GameUpdateTimeSeconds { get; set; }
         public double ExecutedMovieSeconds { get; set; }
+        public LeanS0InfoTimingState InfoTiming { get; set; } = null!;
         public long MovieInputNativeOrigin { get; set; }
         public CanonicalInputEpoch? MovieInputControlOrigin { get; set; }
         public NativeFullRunFrameClock Clock { get; set; } = null!;
@@ -1503,6 +1504,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 GameUpdateDeltaSeconds = ctx.GameUpdateDeltaSeconds,
                 GameUpdateTimeSeconds = ctx.GameUpdateTimeSeconds,
                 ExecutedMovieSeconds = ctx.ExecutedMovieSeconds,
+                InfoTiming = ctx.InfoTiming,
                 MovieInputNativeOrigin = ctx.MovieInputNativeOrigin,
                 NativeClockBase64 = Convert.ToBase64String(nativeClock),
                 ClockRandomBase64 = Convert.ToBase64String(clockRandom),

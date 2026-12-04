@@ -75,6 +75,7 @@ internal static partial class StudioScenarioHarness
         var rememberManifest = typeof(MainViewModel).GetMethod("RememberRuntimeEnvironmentManifestSha256", instanceNonPublic)!;
         var setRestoreFrozen = typeof(MainViewModel).GetMethod("SetRestorePresentationFrozen", instanceNonPublic)!;
         var setGridApplying = typeof(MainViewModel).GetMethod("SetGridApplying", instanceNonPublic)!;
+        var requestRuntime = typeof(MainViewModel).GetMethod("RequestRuntimeAsync", instanceNonPublic)!;
 
         SetVmField("worldlines", new StudioTimelineStore(Path.Combine(output, "timelines.json")));
         SetVmField("initialSaveCacheRoot", Path.Combine(output, "initial-saves"));
@@ -156,6 +157,25 @@ internal static partial class StudioScenarioHarness
                 null,
                 CancellationToken.None);
             Require(result.Success, $"seek to frame {target} accepted: {result.Detail}");
+        }
+
+        async Task<(double Rt, double Gt)> ReadInfoTimingAsync(long expectedMovieFrame)
+        {
+            boot.Refresh();
+            var native = boot.NativeCompletedFrames;
+            var fields = new Dictionary<string, string>
+            {
+                ["requestId"] = "s0-info-" + Guid.NewGuid().ToString("N"),
+                ["view"] = "info"
+            };
+            var request = (Task<IReadOnlyDictionary<string, string>>)requestRuntime.Invoke(
+                vm, new object[] { vm.SelectedSession!.Client, fields, CancellationToken.None })!;
+            var reply = await request;
+            var values = InfoOverlayModel.Decode(reply["snapshotJson"]);
+            boot.Refresh();
+            Require(boot.IsWaiting && boot.NativeCompletedFrames == native
+                && values["frame"].GetInt64() == expectedMovieFrame, "RT/GT sampled at the paused target frame");
+            return (values["rt"].GetDouble(), values["gt"].GetDouble());
         }
 
         void ExportTraceAndMetadata()
@@ -271,6 +291,9 @@ internal static partial class StudioScenarioHarness
                 && baselineEndState["faultCode"] == "0"
                 && baselineEndState["mismatchCount"] == "0",
                 $"baseline completed to stopFrame={stopFrame}: movie={baselineEndState["movieFrame"]} fault={baselineEndState["faultCode"]} mismatch={baselineEndState["mismatchCount"]}");
+
+            var baselineTiming = await ReadInfoTimingAsync(stopFrame);
+            Log(FormattableString.Invariant($"S0-ACCEPTANCE BASELINE TIMING F{stopFrame} RT={baselineTiming.Rt:R} GT={baselineTiming.Gt:R}"));
 
             // Allow any in-flight auto-capture transfer at the end of baseline to finish before cancelling.
             int lastCount = -1;
@@ -408,6 +431,14 @@ internal static partial class StudioScenarioHarness
                     {
                         throw new InvalidOperationException(
                             $"S0 {cp.CheckpointId} ended at movie={endState["movieFrame"]} (expected {record.TargetMovieFrame}), fault={endState["faultCode"]}, mismatch={endState["mismatchCount"]}, error={endState.GetValueOrDefault("error", "")}");
+                    }
+
+                    var restoredTiming = await ReadInfoTimingAsync(record.TargetMovieFrame);
+                    Log(FormattableString.Invariant($"S0-ACCEPTANCE {kindTag} TIMING F{record.TargetMovieFrame} RT={restoredTiming.Rt:R} GT={restoredTiming.Gt:R}"));
+                    if (restoredTiming != baselineTiming)
+                    {
+                        throw new InvalidOperationException(FormattableString.Invariant(
+                            $"S0 {cp.CheckpointId} RT/GT mismatch: expected {baselineTiming.Rt:R}/{baselineTiming.Gt:R}, got {restoredTiming.Rt:R}/{restoredTiming.Gt:R}"));
                     }
 
                     record.Succeeded = true;

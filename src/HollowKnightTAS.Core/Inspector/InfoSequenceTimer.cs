@@ -31,6 +31,15 @@ namespace HollowKnightTAS.Core.Inspector
     {
         private InfoGameState previous;
         private bool lookingForTeleport;
+
+        public (InfoGameState Previous, bool LookingForTeleport) CaptureState() => (previous, lookingForTeleport);
+
+        public void RestoreState(InfoGameState previousGameState, bool waitingForTeleport)
+        {
+            previous = previousGameState;
+            lookingForTeleport = waitingForTeleport;
+        }
+
         public bool IsPaused(InfoLoadSample sample)
         {
             bool playing = sample.Game == InfoGameState.Playing;
@@ -58,6 +67,15 @@ namespace HollowKnightTAS.Core.Inspector
         private decimal realSeconds, gameSeconds;
         public double RealSeconds => (double)realSeconds;
         public double GameSeconds => (double)gameSeconds;
+
+        public (decimal RealSeconds, decimal GameSeconds) CaptureState() => (realSeconds, gameSeconds);
+
+        public void RestoreState(decimal real, decimal game)
+        {
+            realSeconds = real;
+            gameSeconds = game;
+        }
+
         public void CompleteFrame(double duration, bool gameTimePaused)
         {
             if (double.IsNaN(duration) || double.IsInfinity(duration) || duration <= 0)

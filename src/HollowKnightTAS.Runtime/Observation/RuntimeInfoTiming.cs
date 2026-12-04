@@ -5,6 +5,7 @@ using System.Text;
 using System.Globalization;
 using GlobalEnums;
 using HollowKnightTAS.Core.Inspector;
+using HollowKnightTAS.Runtime.FullRun;
 
 namespace HollowKnightTAS.Runtime.Observation
 {
@@ -25,6 +26,30 @@ namespace HollowKnightTAS.Runtime.Observation
         private static readonly FieldInfo? Teleporting = Field(typeof(CameraController), "teleporting");
         private static FieldInfo? Field(Type type, string name) => type.GetField(name,
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        public LeanS0InfoTimingState CaptureState()
+        {
+            var (realSeconds, gameSeconds) = timer.CaptureState();
+            var (previous, lookingForTeleport) = removal.CaptureState();
+            return new LeanS0InfoTimingState
+            {
+                RealSeconds = realSeconds,
+                GameSeconds = gameSeconds,
+                PreviousGameState = previous,
+                LookingForTeleport = lookingForTeleport,
+                Error = Error
+            };
+        }
+
+        public void RestoreState(LeanS0InfoTimingState state)
+        {
+            timer.RestoreState(state.RealSeconds, state.GameSeconds);
+            removal.RestoreState(state.PreviousGameState, state.LookingForTeleport);
+            Error = state.Error;
+            // The first replay frame will sample its own load status and diagnostic fields.
+            paused = true;
+            traceSample = "";
+        }
 
         public void BeginFrame(long movieFrame, long nativeFrame, bool ready, string boundary)
         {

@@ -34,6 +34,43 @@ namespace HollowKnightTAS.Core.Tests.Inspector
             Assert.AreEqual(0d, replay.GameSeconds);
         }
         [TestMethod]
+        public void ReplayingFromCheckpointRestoresBothTimersAndPendingTeleport()
+        {
+            var timer = new InfoSequenceTimer();
+            var removal = new InfoLoadRemoval();
+            timer.CompleteFrame(1d / 59.94, removal.IsPaused(Sample()));
+            timer.CompleteFrame(.02, removal.IsPaused(Sample(
+                InfoGameState.MainMenu, false, scene: "Menu_Title", next: "Room_A")));
+
+            var menu = removal.CaptureState();
+            removal.IsPaused(Sample(InfoGameState.Loading));
+            removal.RestoreState(menu.Previous, menu.LookingForTeleport);
+            Assert.IsTrue(removal.IsPaused(Sample()), "Resuming from the menu starts the teleport wait.");
+
+            var checkpointTime = timer.CaptureState();
+            var checkpointRemoval = removal.CaptureState();
+
+            void PlaySuffix()
+            {
+                var waiting = removal.IsPaused(Sample(InfoGameState.EnteringLevel));
+                Assert.IsTrue(waiting, "The wait for teleport survives the checkpoint.");
+                timer.CompleteFrame(.02, waiting);
+                timer.CompleteFrame(.02, removal.IsPaused(Sample(teleport: true)));
+                timer.CompleteFrame(1d / 99.999, removal.IsPaused(Sample()));
+            }
+
+            PlaySuffix();
+            var expected = timer.CaptureState();
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                timer.RestoreState(checkpointTime.RealSeconds, checkpointTime.GameSeconds);
+                removal.RestoreState(checkpointRemoval.Previous, checkpointRemoval.LookingForTeleport);
+                PlaySuffix();
+                Assert.AreEqual(expected, timer.CaptureState());
+            }
+        }
+
+        [TestMethod]
         public void GameplayHazardRespawnAndInGamePauseFollowLiveSplit()
         {
             var removal = new InfoLoadRemoval();

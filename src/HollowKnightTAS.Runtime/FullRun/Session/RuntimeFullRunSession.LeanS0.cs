@@ -228,6 +228,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 GameUpdateDeltaSeconds = gameUpdateDeltaSeconds,
                 GameUpdateTimeSeconds = gameUpdateTimeSeconds,
                 ExecutedMovieSeconds = executedMovieSeconds,
+                InfoTiming = infoTiming.CaptureState(),
                 MovieInputNativeOrigin = movieInputNativeOrigin ?? throw new InvalidOperationException("movieInputNativeOrigin is null."),
                 MovieInputControlOrigin = movieInputControlOrigin,
                 Clock = clock,
@@ -535,6 +536,7 @@ namespace HollowKnightTAS.Runtime.FullRun
 
         private void BeginLeanS0TargetSaveLoad(LeanS0Packet packet, long frame, int slot)
         {
+            packet.C12_ControlPlane.RequireInfoTiming();
             GameManager? currentGm = GameManager.instance;
             bool canDirectTransition = CanDirectTransitionForInProcessLeanS0();
             bool hasDiskSave = false;
@@ -646,6 +648,7 @@ namespace HollowKnightTAS.Runtime.FullRun
 
         private LeanS0GateReceipt ApplyLeanS0PacketAtTargetS0(LeanS0Packet packet, long currentNativeFrame)
         {
+            var restoredInfoTiming = packet.C12_ControlPlane.RequireInfoTiming();
             LeanS0SnapshotRuntime.ApplyAtTargetS0(
                 packet,
                 currentNativeFrame,
@@ -715,6 +718,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             gameUpdateDeltaSeconds = c12.GameUpdateDeltaSeconds;
             gameUpdateTimeSeconds = c12.GameUpdateTimeSeconds;
             executedMovieSeconds = c12.ExecutedMovieSeconds;
+            infoTiming.RestoreState(restoredInfoTiming);
             movieInputNativeOrigin = c12.MovieInputNativeOrigin;
             movieInputControlOrigin = restoredOrigin;
             frameInputEnabled = false;

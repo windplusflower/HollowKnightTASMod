@@ -350,6 +350,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                             if (!imported.Header.RestoreQualified || imported.Header.Schema != SceneCheckpointHeader.LeanS0SchemaVersion)
                                 throw new InvalidDataException("Unsupported checkpoint schema for Lean S0 restore.");
                             var leanS0 = LeanS0PacketCodec.Decode(sections["leanS0"]);
+                            leanS0.C12_ControlPlane.RequireInfoTiming();
                             if (leanS0.C12_ControlPlane.MovieFrame != imported.Header.CaptureMovieFrame
                                 || leanS0.C12_ControlPlane.NativeFrame != imported.Header.CaptureNativeFrame)
                                 throw new InvalidDataException("Checkpoint Lean S0 cursor mismatches header.");

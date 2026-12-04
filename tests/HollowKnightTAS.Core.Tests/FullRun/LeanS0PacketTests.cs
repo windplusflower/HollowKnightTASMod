@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using HollowKnightTAS.Core.Inspector;
 using HollowKnightTAS.Runtime.FullRun;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -10,6 +11,34 @@ namespace HollowKnightTAS.Core.Tests.FullRun
     [TestClass]
     public sealed class LeanS0PacketTests
     {
+        [TestMethod]
+        public void InfoTimingRoundTripsAndLegacyPacketRequiresReplay()
+        {
+            var packet = CreateSamplePacket();
+            var legacy = LeanS0PacketCodec.Decode(LeanS0PacketCodec.Encode(packet));
+            Assert.ThrowsExactly<InvalidDataException>(() => legacy.C12_ControlPlane.RequireInfoTiming());
+
+            var timing = new LeanS0InfoTimingState
+            {
+                RealSeconds = 1234.567890123456789012345m,
+                GameSeconds = 1111.333333333333333333333m,
+                PreviousGameState = InfoGameState.EnteringLevel,
+                LookingForTeleport = true,
+                Error = "GT unavailable"
+            };
+            packet.C12_ControlPlane.InfoTiming = timing;
+            var decoded = LeanS0PacketCodec.Decode(LeanS0PacketCodec.Encode(packet));
+            var restored = decoded.C12_ControlPlane.RequireInfoTiming();
+            Assert.AreEqual(timing.RealSeconds, restored.RealSeconds);
+            Assert.AreEqual(timing.GameSeconds, restored.GameSeconds);
+            Assert.AreEqual(timing.PreviousGameState, restored.PreviousGameState);
+            Assert.AreEqual(timing.LookingForTeleport, restored.LookingForTeleport);
+            Assert.AreEqual(timing.Error, restored.Error);
+
+            timing.GameSeconds = timing.RealSeconds + 1;
+            Assert.ThrowsExactly<InvalidDataException>(() => LeanS0PacketCodec.Encode(packet));
+        }
+
         private static LeanS0Packet CreateSamplePacket()
         {
             return new LeanS0Packet
