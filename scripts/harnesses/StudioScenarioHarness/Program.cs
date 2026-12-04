@@ -69,10 +69,8 @@ internal static partial class StudioScenarioHarness
             }
             catch (Exception error) { Log("FAIL " + error); return 1; }
         }
-        if (args.Contains("--info-overlay") || args.Contains("--overlay-stacking") || args.Contains("--custom-keys")
-            || args.Contains("--divergence-fault-window"))
-            typeof(MainViewModel).GetProperty("InfoOverlaySettingPathOverride", BindingFlags.Static | BindingFlags.NonPublic)!
-                .SetValue(null, Path.Combine(output, "info-settings.json"));
+        typeof(MainViewModel).GetProperty("InfoOverlaySettingPathOverride", BindingFlags.Static | BindingFlags.NonPublic)!
+            .SetValue(null, Path.Combine(output, "info-settings.json"));
         videoExportScenarios = args.Contains("--video-export");
         battleVideoScenarios = videoExportScenarios && args.Any(a => a.StartsWith("--video-movie=", StringComparison.Ordinal));
         worldlineFaultScenarios = args.Contains("--worldline-fault");

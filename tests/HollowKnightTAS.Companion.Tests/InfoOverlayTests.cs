@@ -2,7 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Windows.Threading;
+using HollowKnightTAS.Companion.Automation;
 using HollowKnightTAS.Companion.Services;
+using HollowKnightTAS.Companion.ViewModels;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace HollowKnightTAS.Companion.Tests
@@ -10,6 +13,64 @@ namespace HollowKnightTAS.Companion.Tests
     [TestClass]
     public sealed class InfoOverlayTests
     {
+        public TestContext TestContext { get; set; } = null!;
+
+        [TestMethod]
+        public void ClosingImmediatelyPersistsEditsToTheSettingsFileOpenedByTheViewModel()
+        {
+            var root = Path.Combine(TestContext.TestRunDirectory!, "info-close-" + Guid.NewGuid().ToString("N"));
+            var settingsPath = Path.Combine(root, "settings.json");
+            var otherPath = Path.Combine(root, "other.json");
+            InfoOverlaySettings.Defaults().Save(otherPath);
+            var otherBefore = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath));
+
+            WpfTestApplication.Run(() =>
+            {
+                var originalPath = MainViewModel.InfoOverlaySettingPathOverride;
+                using var sessions = new SessionRegistry("info-close-test");
+                using var broker = new AutomationBroker(sessions, automationDirectory: Path.Combine(root, "automation"));
+                MainViewModel OpenViewModel() => new(sessions, new MovieEditorService(),
+                    new CapabilityBroker(), new NativeHostLauncher(AppContext.BaseDirectory), broker);
+                MainViewModel? vm = null;
+                MainWindow? window = null;
+                try
+                {
+                    MainViewModel.InfoOverlaySettingPathOverride = settingsPath;
+                    vm = OpenViewModel();
+                    window = new MainWindow { DataContext = vm };
+                    var closed = false;
+                    window.Closed += (_, _) => closed = true;
+
+                    MainViewModel.InfoOverlaySettingPathOverride = otherPath;
+                    vm.RemoveInfoItem(vm.InfoSettings.Items.Single(i => i.Field == "room"));
+                    vm.AddInfoItem(InfoOverlayModel.Fields.Single(f => f.Id == "gt"));
+                    vm.InfoSettings.Items.Last().Expression = "gt - 12.5";
+                    window.Close();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    Assert.IsTrue(closed, "The normal Studio close must complete.");
+                    window = null;
+
+                    MainViewModel.InfoOverlaySettingPathOverride = settingsPath;
+                    var reopened = OpenViewModel();
+                    try
+                    {
+                        CollectionAssert.AreEqual(otherBefore, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(otherPath)),
+                            "A later path override must not redirect pending edits.");
+                        Assert.IsFalse(reopened.InfoSettings.Items.Any(i => i.Field == "room"));
+                        Assert.AreEqual("gt", reopened.InfoSettings.Items.Last().Field);
+                        Assert.AreEqual("gt - 12.5", reopened.InfoSettings.Items.Last().Expression);
+                    }
+                    finally { reopened.DisposeInfoOverlay(); }
+                }
+                finally
+                {
+                    vm?.DisposeInfoOverlay();
+                    if (window != null) { window.DataContext = null; window.Close(); }
+                    MainViewModel.InfoOverlaySettingPathOverride = originalPath;
+                }
+            }, loadStudioTheme: true);
+        }
+
         private static System.Collections.Generic.IReadOnlyDictionary<string, JsonElement> Values(string values)
             => InfoOverlayModel.Decode("{\"schemaVersion\":1,\"values\":" + values + "}");
 

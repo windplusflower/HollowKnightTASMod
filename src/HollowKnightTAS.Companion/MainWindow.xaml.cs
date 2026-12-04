@@ -88,6 +88,7 @@ namespace HollowKnightTAS.Companion
                     System.Diagnostics.Trace.WriteLine("Studio closing: save branch begin");
                     await vm.SaveCurrentBranchAsync(closing: true);
                     System.Diagnostics.Trace.WriteLine("Studio closing: save branch complete");
+                    vm.FlushInfoSettings();
                     closeSaved = true;
                     await Dispatcher.InvokeAsync(Close);
                 }

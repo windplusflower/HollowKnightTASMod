@@ -19,6 +19,7 @@ namespace HollowKnightTAS.Companion.ViewModels
         private string infoStatus = "", infoSearch = "";
         private bool infoAdjusting;
         private bool infoSettingsInvalid;
+        private bool infoSettingsDirty;
         public InfoOverlaySettings InfoSettings => infoSettings;
         public string InfoStatus { get => infoStatus; private set => Set(ref infoStatus, value); }
         public string InfoSearch { get => infoSearch; set { Set(ref infoSearch, value); OnPropertyChanged(nameof(InfoFields)); } }
@@ -31,16 +32,16 @@ namespace HollowKnightTAS.Companion.ViewModels
         }
         public Key ConfiguredInfoKey => InfoSettings.Hotkey switch { "F11" => Key.F11, "F12" => Key.F12, _ => Key.None };
         internal static string? InfoOverlaySettingPathOverride { get; set; }
-        private static string InfoPath => InfoOverlaySettingPathOverride ?? Path.Combine(
+        private readonly string infoSettingsPath = InfoOverlaySettingPathOverride ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HollowKnightTAS", "studio-info-overlay.json");
         private void InitializeInfoOverlay()
         {
-            try { infoSettings = InfoOverlaySettings.Load(InfoPath); }
+            try { infoSettings = InfoOverlaySettings.Load(infoSettingsPath); }
             catch (Exception error) { infoSettingsInvalid = true; infoSettings = InfoOverlaySettings.Defaults(); infoSettings.Enabled = false; InfoStatus = "信息设置读取失败：" + error.Message; }
             infoController = new InfoOverlayController(() => SelectedSession?.Client, RequestRuntimeAsync,
                 () => IsRestorePresentationFrozen, message => { if (!infoSettingsInvalid) InfoStatus = message; },
                 (x, y) => { InfoSettings.MarginX = Math.Round(x); InfoSettings.MarginY = Math.Round(y); });
-            infoSaveTimer.Tick += SaveInfoSettings;
+            infoSaveTimer.Tick += OnInfoSaveTimerTick;
             AttachInfoSettings(); infoController.Configure(infoSettings);
         }
         private void AttachInfoSettings()
@@ -59,16 +60,35 @@ namespace HollowKnightTAS.Companion.ViewModels
         { SynchronizeInfoItems(); OnInfoChanged(sender, new PropertyChangedEventArgs("Items")); }
         private void OnInfoChanged(object? sender, PropertyChangedEventArgs e)
         {
+            infoSettingsDirty = true;
             infoSaveTimer.Stop(); infoSaveTimer.Start();
             if (e.PropertyName == nameof(InfoOverlaySettings.Hotkey)) OnPropertyChanged(nameof(ConfiguredInfoKey));
             if (!infoSettings.Enabled) { InfoAdjusting = false; infoController?.Configure(Disabled(InfoOverlaySettings.Defaults())); }
         }
         private static InfoOverlaySettings Disabled(InfoOverlaySettings settings) { settings.Enabled = false; return settings; }
-        private void SaveInfoSettings(object? sender, EventArgs e)
+        private void OnInfoSaveTimerTick(object? sender, EventArgs e) => FlushInfoSettings(updateOverlay: true);
+
+        internal void FlushInfoSettings(bool updateOverlay = false)
         {
             infoSaveTimer.Stop();
-            try { infoSettings.Save(InfoPath); infoSettingsInvalid = false; infoController?.Configure(infoSettings); InfoStatus = "信息设置已保存。"; }
-            catch (Exception error) { infoSettingsInvalid = true; InfoStatus = "信息设置未保存：" + error.Message; }
+            if (!infoSettingsDirty) return;
+
+            try
+            {
+                infoSettings.Save(infoSettingsPath);
+            }
+            catch (Exception error)
+            {
+                infoSettingsInvalid = true;
+                InfoStatus = "信息设置未保存：" + error.Message;
+                System.Diagnostics.Trace.WriteLine(InfoStatus);
+                return;
+            }
+
+            infoSettingsDirty = false;
+            infoSettingsInvalid = false;
+            if (updateOverlay) infoController?.Configure(infoSettings);
+            InfoStatus = "信息设置已保存。";
         }
         public void AddInfoItem(InfoField? field)
         { if (field != null && infoSettings.Items.Count < 32) infoSettings.Items.Add(InfoOverlayModel.NewItem(field.Id)); }
@@ -85,8 +105,8 @@ namespace HollowKnightTAS.Companion.ViewModels
         }
         internal void DisposeInfoOverlay()
         {
-            if (infoSaveTimer.IsEnabled) SaveInfoSettings(this, EventArgs.Empty);
-            infoSaveTimer.Stop(); infoSaveTimer.Tick -= SaveInfoSettings;
+            FlushInfoSettings();
+            infoSaveTimer.Tick -= OnInfoSaveTimerTick;
             infoSettings.PropertyChanged -= OnInfoChanged; infoSettings.Items.CollectionChanged -= OnInfoCollectionChanged;
             foreach (var item in watchedInfoItems) item.PropertyChanged -= OnInfoChanged;
             watchedInfoItems.Clear(); infoController?.Dispose(); infoController = null;

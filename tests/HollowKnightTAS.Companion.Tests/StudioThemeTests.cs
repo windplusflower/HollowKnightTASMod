@@ -36,18 +36,18 @@ namespace HollowKnightTAS.Companion.Tests
             WpfTestApplication.Run(() =>
             {
                 MainWindow? window = null;
+                MainViewModel? vm = null;
                 try
                 {
                     UiText.Current.LanguageIndex = 0;
                     // Reserve space for the native window frame at the 900x600 minimum.
                     const double contentWidth = 880;
                     const double contentHeight = 560;
-                    // No registration server or game connection is started. Local settings
-                    // may be read by the VM, but no settings/save command is executed.
+                    // No registration server or game connection is started.
                     using var sessions = new SessionRegistry("studio-ui-test");
                     using var broker = new AutomationBroker(sessions, automationDirectory:
                         Path.Combine(AppContext.BaseDirectory, "studio-ui-test"));
-                    var vm = new MainViewModel(sessions, new MovieEditorService(),
+                    vm = new MainViewModel(sessions, new MovieEditorService(),
                         new CapabilityBroker(), new NativeHostLauncher(AppContext.BaseDirectory), broker);
                     vm.MovieText = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
                         "fixtures", "actions-v1.canonical.hktas"));
@@ -339,10 +339,16 @@ namespace HollowKnightTAS.Companion.Tests
                     Assert.AreEqual(0, vm.InputRows[4].RngSeed);
                     vm.UndoGridCommand.Execute(null); Assert.IsNull(vm.InputRows[4].RngSeed);
                     vm.RedoGridCommand.Execute(null); Assert.AreEqual(0, vm.InputRows[4].RngSeed);
+                    var closed = false;
+                    window.Closed += (_, _) => closed = true;
                     window.Close();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    Assert.IsTrue(closed);
+                    window = null;
                 }
                 finally
                 {
+                    vm?.DisposeInfoOverlay();
                     if (window != null) { window.DataContext = null; window.Close(); }
                     UiText.Current.LanguageIndex = languageIndex;
                     if (originalLanguage == null) File.Delete(languagePath);
