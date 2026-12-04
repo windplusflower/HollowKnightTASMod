@@ -19,7 +19,7 @@ internal static partial class StudioScenarioHarness
         var vm = (MainViewModel)app.MainWindow.DataContext;
         var boot = Field<StartupBootController>(app, "startupBoot");
         var movies = Field<FullRunMovieCoordinator>(app, "fullRunMovies");
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath());
         Execute(vm.NewFullRunMovieCommand);
         await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession?.Client.IsConnected == true, "RNG Runtime connected", 120);

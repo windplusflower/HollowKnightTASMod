@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter()]
-    [string]$ManagedDir = "D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight_Data\Managed",
+    [string]$ManagedDir = "",
 
     [Parameter()]
     [string]$OutputDirectory = ""
@@ -10,6 +10,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repoRoot "scripts\Resolve-LocalBuildPaths.ps1")
+$ManagedDir = Resolve-HKManagedDir -ExplicitPath $ManagedDir -RepoRoot $repoRoot
 $projectPath = Join-Path $repoRoot "scripts\verify\S0StaticAudit\S0StaticAudit.csproj"
 if (-not (Test-Path $projectPath)) {
     throw "Project file not found: $projectPath"

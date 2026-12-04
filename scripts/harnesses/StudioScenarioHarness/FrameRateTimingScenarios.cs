@@ -65,7 +65,7 @@ internal static partial class StudioScenarioHarness
         var oldPicker = picker.GetValue(vm);
         try
         {
-            await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+            await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
             Execute(vm.NewFullRunMovieCommand);
             await Command(vm.StepCommand);
             await Until(() => vm.SelectedSession?.Client.IsConnected == true, "timing Runtime connected", 120);

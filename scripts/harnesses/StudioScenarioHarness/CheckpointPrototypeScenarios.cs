@@ -112,7 +112,7 @@ internal static partial class StudioScenarioHarness
         { File.WriteAllText(Path.Combine(output, file + ".json"), JsonSerializer.Serialize(state)); Log(file + " " + JsonSerializer.Serialize(state)); }
 
         ProbeDirectory("source");
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
         await Bootstrap();
         if (after > 0)
         {

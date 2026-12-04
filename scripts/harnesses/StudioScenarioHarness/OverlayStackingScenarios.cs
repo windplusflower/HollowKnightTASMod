@@ -15,7 +15,7 @@ internal static partial class StudioScenarioHarness
         typeof(MainViewModel).GetField("activeSequenceDirectory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(vm, output);
         typeof(MainViewModel).GetField("worldlines", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(vm, new StudioTimelineStore(System.IO.Path.Combine(output, "timelines.json")));
         typeof(MainViewModel).GetField("activeAutoSaveSeconds", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(vm, 0);
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath());
         vm.NewFullRunMovieCommand.Execute(null);
         await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession?.Client.IsConnected == true, "Runtime connected", 120);

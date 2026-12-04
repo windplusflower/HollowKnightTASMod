@@ -260,7 +260,7 @@ internal static partial class StudioScenarioHarness
         try
         {
             Log($"S0-ACCEPTANCE START suite={suiteName} totalFrames={originalTotalFrames} stopFrame={stopFrame}");
-            await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+            await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
             Require(boot.IsWaiting && boot.NativeCompletedFrames == 0, "acceptance game started at protected native zero");
             var gameProcess = Field<Process>(app, "startupGame");
 

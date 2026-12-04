@@ -26,7 +26,7 @@ internal static partial class StudioScenarioHarness
         Set("activeAutoSaveSeconds", 0);
         Require(!app.MainWindow.IsVisible, "test host initially hidden");
         using (var secondary = new SingleInstanceCoordinator())
-            Require(await secondary.ForwardLaunchAsync(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe", CancellationToken.None), "external launch forwards to existing Studio");
+            Require(await secondary.ForwardLaunchAsync(ResolveGameExecutablePath(), CancellationToken.None), "external launch forwards to existing Studio");
         Require(app.MainWindow.IsVisible && boot.IsWaiting && boot.NativeCompletedFrames == 0, "AI launch shows Studio at native frame zero");
         await using var ai = new AutomationClient();
         await ai.ConnectAsync(new AutomationConnectOptions { ClientId = "studio-sync-live", BootstrapPath = broker.BootstrapPath }, CancellationToken.None);

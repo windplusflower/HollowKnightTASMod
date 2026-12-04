@@ -21,6 +21,8 @@ param(
     [int] $ChainRestoreSeed = 1337,
     [string] $OutputDirectory = '',
     [string] $InstallDirectory = '',
+    [string] $PrivateKeyPath = '',
+    [string] $PublicKeyPath = '',
     [string[]] $KeepMods = @(),
     [switch] $RestoreBackup
 )
@@ -32,6 +34,7 @@ if ($ChainRestoreRounds -lt 0) {
 }
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+. (Join-Path $repo 'scripts\Resolve-LocalBuildPaths.ps1')
 
 # 1. Resolve inputs & preflight checks
 $lingering = @(Get-Process hollow_knight, HollowKnightTAS.Companion, StudioScenarioHarness, WorldObservationHarness -ErrorAction SilentlyContinue)
@@ -39,8 +42,8 @@ if ($lingering.Count -gt 0) {
     throw "Preflight failed: lingering game or Studio processes found: $(($lingering | Select-Object -ExpandProperty ProcessName) -join ', ')"
 }
 
-$resolvedTas1 = if ($Tas1Path) { [IO.Path]::GetFullPath($Tas1Path) } else { Join-Path $repo '.local/acceptance-tas/tas1_pantheon1_3bosses.hktaspack' }
-$resolvedTas2 = if ($Tas2Path) { [IO.Path]::GetFullPath($Tas2Path) } else { Join-Path $repo '.local/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack' }
+$resolvedTas1 = Resolve-PathWithEnvFallback -ExplicitPath $Tas1Path -EnvVarName 'HKTAS_ACCEPTANCE_TAS1' -DefaultPath (Join-Path $repo '.local/acceptance-tas/tas1_pantheon1_3bosses.hktaspack')
+$resolvedTas2 = Resolve-PathWithEnvFallback -ExplicitPath $Tas2Path -EnvVarName 'HKTAS_ACCEPTANCE_TAS2' -DefaultPath (Join-Path $repo '.local/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack')
 
 $selectedSuites = [Collections.Generic.List[hashtable]]::new()
 if ($Suite -in @('All', 'Tas1')) {
@@ -74,18 +77,14 @@ foreach ($s in $selectedSuites) {
     }
 }
 
-$install = if ($InstallDirectory) {
-    [IO.Path]::GetFullPath($InstallDirectory)
-} else {
-    'D:/SteamLibrary/steamapps/common/Hollow Knight/hollow_knight_Data/Managed/Mods/HollowKnightTAS'
-}
+$install = Resolve-HKModInstallDir -ExplicitPath $InstallDirectory -RepoRoot $repo
 if (-not (Test-Path -LiteralPath $install -PathType Container)) {
     throw "Installed mod directory not found: $install"
 }
 $companion = Join-Path $install 'Companion/win-x64'
 $bundleTool = Join-Path $repo 'src/HollowKnightTAS.BundleTool/bin/Release/net8.0/HollowKnightTAS.BundleTool.dll'
-$privateKey = Join-Path $repo '.local/signing/companion-private.json'
-$publicKey = Join-Path $repo '.local/signing/companion-public.json'
+$privateKey = Resolve-PathWithEnvFallback -ExplicitPath $PrivateKeyPath -EnvVarName 'HKTAS_PRIVATE_KEY' -DefaultPath (Join-Path $repo '.local/signing/companion-private.json')
+$publicKey = Resolve-PathWithEnvFallback -ExplicitPath $PublicKeyPath -EnvVarName 'HKTAS_PUBLIC_KEY' -DefaultPath (Join-Path $repo '.local/signing/companion-public.json')
 $runtimeDll = Join-Path $repo 'src/HollowKnightTAS.Runtime/bin/Release/HollowKnightTAS.dll'
 $runtimeCoreDll = Join-Path $repo 'src/HollowKnightTAS.Runtime/bin/Release/HollowKnightTAS.Core.dll'
 $harnessBuild = Join-Path $repo 'scripts/harnesses/StudioScenarioHarness/bin/Release/net8.0-windows10.0.19041.0/win-x64'

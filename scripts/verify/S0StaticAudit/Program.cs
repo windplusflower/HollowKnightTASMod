@@ -8,7 +8,6 @@ namespace S0StaticAudit;
 
 internal static class Program
 {
-    private const string DefaultManagedDir = @"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight_Data\Managed";
 
     private static readonly HashSet<string> LifecycleMethodNames = new(StringComparer.Ordinal)
     {
@@ -276,7 +275,7 @@ internal static class Program
 
     private static bool TryParseArgs(string[] args, out string managedDir, out string outDir, out string? error)
     {
-        managedDir = DefaultManagedDir;
+        managedDir = string.Empty;
         outDir = Directory.GetCurrentDirectory();
         error = null;
 
@@ -315,7 +314,52 @@ internal static class Program
             }
         }
 
+        if (string.IsNullOrWhiteSpace(managedDir))
+        {
+            managedDir = TryResolveDefaultManagedDir() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(managedDir))
+            {
+                error = "Managed directory was not specified. Pass --managed-dir <path>, set HKTAS_MANAGED_DIR, or configure HKManagedDir in LocalBuildProperties.props.";
+                return false;
+            }
+        }
+
         return true;
+    }
+
+    private static string? TryResolveDefaultManagedDir()
+    {
+        string? fromEnv = Environment.GetEnvironmentVariable("HKTAS_MANAGED_DIR");
+        if (!string.IsNullOrWhiteSpace(fromEnv))
+        {
+            return Path.GetFullPath(fromEnv);
+        }
+
+        foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            if (string.IsNullOrWhiteSpace(start)) continue;
+            var dir = new DirectoryInfo(start);
+            while (dir is not null)
+            {
+                string propsPath = Path.Combine(dir.FullName, "LocalBuildProperties.props");
+                if (File.Exists(propsPath))
+                {
+                    var doc = System.Xml.Linq.XDocument.Load(propsPath);
+                    string? value = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "HKManagedDir")?.Value?.Trim();
+                    if (!string.IsNullOrWhiteSpace(value))
+                    {
+                        return Path.GetFullPath(value);
+                    }
+                }
+                if (File.Exists(Path.Combine(dir.FullName, "HollowKnightTAS.sln")))
+                {
+                    break;
+                }
+                dir = dir.Parent;
+            }
+        }
+
+        return null;
     }
 
     private static void PrintUsage()

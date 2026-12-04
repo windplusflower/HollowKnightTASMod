@@ -3,11 +3,9 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Debug',
 
-    [string]$GameExecutable =
-        'D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe',
+    [string]$GameExecutable = '',
 
-    [string]$GccExecutable =
-        'D:\software\mingw64\bin\gcc.exe',
+    [string]$GccExecutable = '',
 
     [string]$OutputRoot = ''
 )
@@ -17,8 +15,10 @@ Set-StrictMode -Version Latest
 
 $repoRoot = [IO.Path]::GetFullPath(
     (Split-Path -Parent $PSScriptRoot))
-$GameExecutable = [IO.Path]::GetFullPath($GameExecutable)
-$GccExecutable = [IO.Path]::GetFullPath($GccExecutable)
+. (Join-Path $PSScriptRoot 'Resolve-LocalBuildPaths.ps1')
+
+$GameExecutable = Resolve-HKGameExecutable -ExplicitPath $GameExecutable -RepoRoot $repoRoot
+$GccExecutable = Resolve-GccExecutable -ExplicitPath $GccExecutable
 
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $bundleId = '{0}-{1}' -f `

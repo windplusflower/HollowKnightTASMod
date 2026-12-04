@@ -23,13 +23,14 @@ param(
 
     [string] $OutputDirectory = '',
 
-    [string] $ModsRoot = 'D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight_Data\Managed\Mods'
+    [string] $ModsRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$resolvedModsRoot = [IO.Path]::GetFullPath($ModsRoot)
+. (Join-Path $repo 'scripts\Resolve-LocalBuildPaths.ps1')
+$resolvedModsRoot = Resolve-HKModsDir -ExplicitPath $ModsRoot -RepoRoot $repo
 if (-not (Test-Path -LiteralPath $resolvedModsRoot -PathType Container)) {
     throw "ModsRoot directory not found: $resolvedModsRoot"
 }

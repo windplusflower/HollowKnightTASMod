@@ -270,9 +270,7 @@ internal static partial class StudioScenarioHarness
                 Require(vm.GameMouseEnabled == fixtureMouseEnabled, "initial recording uses the optional fixture mouse setting");
                 VideoEvidence("mouse-recording-setting", new { originalMouseEnabled, fixtureMouseEnabled });
             }
-            await Field<Func<string, Task>>(vm, "launchGame")(
-                args.FirstOrDefault(a => a.StartsWith("--game=", StringComparison.Ordinal))?.Split('=', 2)[1]
-                ?? @"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+            await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
             Require(boot.IsWaiting && boot.NativeCompletedFrames == 0, "video scenario starts at protected native zero");
             Execute(vm.NewFullRunMovieCommand);
             await Command(vm.StepCommand);

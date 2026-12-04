@@ -61,7 +61,7 @@ internal static partial class StudioScenarioHarness
             await Until(() => File.Exists(Path.Combine(output, "continue-" + label)), "screenshot gate " + label, 150);
             boot.Refresh(); Require(boot.NativeCompletedFrames == before && boot.IsWaiting, label + " paused screenshot gate did not advance");
         }
-        await Field<Func<string,Task>>(vm,"launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string,Task>>(vm,"launchGame")(ResolveGameExecutablePath(args));
         Execute(vm.NewFullRunMovieCommand); await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession?.Client.IsConnected == true,"custom-key Runtime connected",120);
         await vm.PollInputGridProgressAsync();

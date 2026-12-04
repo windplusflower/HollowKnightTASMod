@@ -6,11 +6,14 @@ param(
     [string]$ExpectedCoreSha256 = '',
     [string]$ExpectedManifestSha256 = '',
     [string]$BundleToolPath = (Join-Path $PSScriptRoot '../src/HollowKnightTAS.BundleTool/bin/Release/net8.0/HollowKnightTAS.BundleTool.dll'),
-    [string]$PublicKeyPath = (Join-Path $PSScriptRoot '../.local/signing/companion-public.json'),
+    [string]$PublicKeyPath = '',
     [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+. (Join-Path $PSScriptRoot 'Resolve-LocalBuildPaths.ps1')
+$PublicKeyPath = Resolve-PathWithEnvFallback -ExplicitPath $PublicKeyPath -EnvVarName 'HKTAS_PUBLIC_KEY' -DefaultPath (Join-Path $PSScriptRoot '../.local/signing/companion-public.json')
 
 # Package an already verified installation. Never build or install game assemblies.
 $root = (Resolve-Path -LiteralPath $ModDirectory).Path

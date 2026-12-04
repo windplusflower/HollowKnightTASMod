@@ -13,8 +13,7 @@ param(
 
     [string] $ClockBundleRoot = '',
 
-    [string] $GameExecutable =
-        'D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe'
+    [string] $GameExecutable = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +21,17 @@ Set-StrictMode -Version Latest
 
 $repoRoot = [System.IO.Path]::GetFullPath(
     (Split-Path -Parent $PSScriptRoot))
+. (Join-Path $PSScriptRoot 'Resolve-LocalBuildPaths.ps1')
+
+try {
+    $GameExecutable = Resolve-HKGameExecutable -ExplicitPath $GameExecutable -RepoRoot $repoRoot
+} catch {
+    if ([string]::IsNullOrWhiteSpace($ClockBundleRoot)) {
+        throw
+    }
+    Write-Warning $_.Exception.Message
+    $GameExecutable = ''
+}
 $publishRoot = [System.IO.Path]::GetFullPath(
     (Join-Path $repoRoot 'packaging\publish\win-x64'))
 $nativePublishRoot = [System.IO.Path]::GetFullPath(
@@ -64,18 +74,8 @@ $clockInjectorProject = Join-Path $repoRoot `
 $clockBuildScript = Join-Path $repoRoot `
     'scripts\Build-T24ClockPrototype.ps1'
 
-if ([string]::IsNullOrWhiteSpace($PrivateKeyPath)) {
-    $PrivateKeyPath = Join-Path $repoRoot `
-        '.local\signing\companion-private.json'
-}
-
-if ([string]::IsNullOrWhiteSpace($PublicKeyPath)) {
-    $PublicKeyPath = Join-Path $repoRoot `
-        '.local\signing\companion-public.json'
-}
-
-$PrivateKeyPath = [System.IO.Path]::GetFullPath($PrivateKeyPath)
-$PublicKeyPath = [System.IO.Path]::GetFullPath($PublicKeyPath)
+$PrivateKeyPath = Resolve-PathWithEnvFallback -ExplicitPath $PrivateKeyPath -EnvVarName 'HKTAS_PRIVATE_KEY' -DefaultPath (Join-Path $repoRoot '.local\signing\companion-private.json')
+$PublicKeyPath = Resolve-PathWithEnvFallback -ExplicitPath $PublicKeyPath -EnvVarName 'HKTAS_PUBLIC_KEY' -DefaultPath (Join-Path $repoRoot '.local\signing\companion-public.json')
 
 function Assert-UnderDirectory {
     param(
@@ -240,7 +240,7 @@ if ($ClockBundleRoot) {
             Write-Warning "Reusable clock configuration '$manifestConfig' differs from current '$Configuration'; staged manifest will be synchronized."
         }
         $manifestGameSha = [string](Get-OptionalObjectProperty -Object $clockManifest -Name 'gameExecutableSha256')
-        if (Test-Path -LiteralPath $GameExecutable -PathType Leaf) {
+        if (-not [string]::IsNullOrWhiteSpace($GameExecutable) -and (Test-Path -LiteralPath $GameExecutable -PathType Leaf)) {
             $actualGameSha = Get-LowercaseSha256 -Path $GameExecutable
             if ($manifestGameSha -ne $actualGameSha) {
                 Write-Warning "Reusable clock gameExecutableSha256 ($manifestGameSha) differs from current game ($actualGameSha); staged manifest will be synchronized."
@@ -406,7 +406,7 @@ $clockBridgePath = Join-Path $clockStage 'HollowKnightTAS.ClockBridge.dll'
 $clockPayloadPath = Join-Path $clockStage 'HollowKnightTAS.ClockPayload.dll'
 
 Set-ObjectProperty -Object $clockManifest -Name 'configuration' -Value $Configuration
-if (Test-Path -LiteralPath $GameExecutable -PathType Leaf) {
+if (-not [string]::IsNullOrWhiteSpace($GameExecutable) -and (Test-Path -LiteralPath $GameExecutable -PathType Leaf)) {
     $resolvedGameExecutable = [System.IO.Path]::GetFullPath($GameExecutable)
     $gameDir = Split-Path -Parent $resolvedGameExecutable
     Set-ObjectProperty -Object $clockManifest -Name 'gameExecutable' -Value $resolvedGameExecutable
@@ -612,26 +612,7 @@ if ($StageOnly) {
     return
 }
 
-if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
-    $localPropertiesPath = Join-Path $repoRoot 'LocalBuildProperties.props'
-    if (-not (Test-Path -LiteralPath $localPropertiesPath -PathType Leaf)) {
-        throw 'InstallRoot was not supplied and LocalBuildProperties.props is missing.'
-    }
-
-    [xml] $localProperties = Get-Content `
-        -LiteralPath $localPropertiesPath `
-        -Raw
-    $hkModsDir = [string](
-        $localProperties.Project.PropertyGroup.HKModsDir |
-            Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($hkModsDir)) {
-        throw 'HKModsDir is missing from LocalBuildProperties.props.'
-    }
-
-    $InstallRoot = Join-Path $hkModsDir 'HollowKnightTAS'
-}
-
-$InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+$InstallRoot = Resolve-HKModInstallDir -ExplicitPath $InstallRoot -RepoRoot $repoRoot
 $installParent = Split-Path -Parent $InstallRoot
 Assert-UnderDirectory -Candidate $InstallRoot -Parent $installParent
 if (-not [string]::Equals(

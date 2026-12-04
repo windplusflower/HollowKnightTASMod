@@ -39,7 +39,7 @@ internal static partial class StudioScenarioHarness
         await vm.OpenMovieFileAsync(copy);
         var originalMovie = vm.MovieText;
         await File.WriteAllTextAsync(Path.Combine(output, "original-movie.hktas"), originalMovie);
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
         if (args.Contains("--divergence-video-fault"))
         {
             var picker = typeof(MainViewModel).GetField("videoExportFilePicker", BindingFlags.Instance | BindingFlags.NonPublic)!;

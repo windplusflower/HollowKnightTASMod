@@ -31,7 +31,7 @@ internal static partial class StudioScenarioHarness
             }
             catch (ObjectDisposedException) { }
         }, null, 0, 500);
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath());
         Execute(vm.NewFullRunMovieCommand);
         await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession?.Client.IsConnected == true, "startup Runtime connected", 120);
@@ -48,11 +48,11 @@ internal static partial class StudioScenarioHarness
     {
         var run = "startup-" + Guid.NewGuid().ToString("N");
         var saves = ProtectedSaveSession.Prepare(run,
-            @"C:\Users\33361\AppData\LocalLow\Team Cherry\Hollow Knight", Path.Combine(output, "shadow"));
+            ResolveSaveDirectory(args), Path.Combine(output, "shadow"));
         using var gate = new StartupBootGate(frameBased: true, fullRun: true);
         gate.SetProtectedSaveSession(saves);
         var profile = VerifiedStartupProfile.Load(Path.Combine(AppContext.BaseDirectory, "ClockStartup"),
-            @"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+            ResolveGameExecutablePath(args));
         var launcher = new VerifiedGameLauncher(profile);
         using (var handle = await launcher.LaunchInteractiveAsync(run, TimeSpan.FromSeconds(60), CancellationToken.None, gate,
             hideWindow: args.Contains("--startup-hidden")))

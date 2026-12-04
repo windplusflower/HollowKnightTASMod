@@ -55,6 +55,7 @@ internal static partial class StudioScenarioHarness
     [STAThread]
     static int Main(string[] args)
     {
+        commandLineArgs = args;
         output = args.Single(a => a.StartsWith("--scenario-output=")).Split('=', 2)[1];
         Directory.CreateDirectory(output);
         var preservedEvidence = args.SingleOrDefault(a => a.StartsWith("--verify-movie-preserved="));
@@ -152,7 +153,7 @@ internal static partial class StudioScenarioHarness
         var boot = Field<StartupBootController>(app, "startupBoot");
         var movies = Field<FullRunMovieCoordinator>(app, "fullRunMovies");
         var launch = Field<Func<string, Task>>(vm, "launchGame");
-        await launch(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await launch(ResolveGameExecutablePath());
         Require(boot.IsWaiting && boot.NativeCompletedFrames == 0, "protected native zero");
         vm.NewFullRunMovieCommand.Execute(null);
         await Command(vm.StepCommand);

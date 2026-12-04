@@ -21,7 +21,7 @@ internal static partial class StudioScenarioHarness
         Set("activeSequenceDirectory", output);
         async Task Save(string path) => await (Task)typeof(MainViewModel).GetMethod("SaveSequenceToPathAsync", flags)!.Invoke(vm, new object[] { path })!;
         var launch = Field<Func<string, Task>>(vm, "launchGame");
-        await launch(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await launch(ResolveGameExecutablePath());
         vm.NewFullRunMovieCommand.Execute(null);
         Require(coordinator.SequenceInitialSaves != null, "new sequence binds startup save set");
         var initialId = coordinator.SequenceInitialSaves!.Id;

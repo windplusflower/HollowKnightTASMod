@@ -77,7 +77,7 @@ internal static class Program
     {
         string repoRoot = FindRepoRoot();
         string cacheDir = Path.Combine(repoRoot, "artifacts", "mod-compat", "cache");
-        string disabledDir = @"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight_Data\Managed\Mods\disabled";
+        string? disabledDir = null;
         string outDir = Path.Combine(repoRoot, "artifacts", "mod-compat");
 
         for (int i = 0; i < args.Length; i++)
@@ -94,6 +94,13 @@ internal static class Program
                     outDir = Path.GetFullPath(args[++i]);
                     break;
             }
+        }
+
+        disabledDir ??= TryResolveDefaultDisabledModsDir(repoRoot);
+        if (string.IsNullOrWhiteSpace(disabledDir))
+        {
+            Console.Error.WriteLine("Disabled Mods directory was not specified. Pass --disabled-dir <path>, set HKTAS_DISABLED_MODS_DIR / HKTAS_MODS_DIR, or configure LocalBuildProperties.props.");
+            return 2;
         }
 
         Directory.CreateDirectory(outDir);
@@ -454,6 +461,40 @@ internal static class Program
         }
 
         return sb.ToString();
+    }
+
+    private static string? TryResolveDefaultDisabledModsDir(string repoRoot)
+    {
+        string? fromEnv = Environment.GetEnvironmentVariable("HKTAS_DISABLED_MODS_DIR");
+        if (!string.IsNullOrWhiteSpace(fromEnv))
+        {
+            return Path.GetFullPath(fromEnv);
+        }
+
+        string? modsFromEnv = Environment.GetEnvironmentVariable("HKTAS_MODS_DIR");
+        if (!string.IsNullOrWhiteSpace(modsFromEnv))
+        {
+            return Path.GetFullPath(Path.Combine(modsFromEnv, "disabled"));
+        }
+
+        string propsPath = Path.Combine(repoRoot, "LocalBuildProperties.props");
+        if (File.Exists(propsPath))
+        {
+            var doc = System.Xml.Linq.XDocument.Load(propsPath);
+            string? modsDir = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "HKModsDir")?.Value?.Trim();
+            if (!string.IsNullOrWhiteSpace(modsDir))
+            {
+                return Path.GetFullPath(Path.Combine(modsDir, "disabled"));
+            }
+
+            string? managedDir = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "HKManagedDir")?.Value?.Trim();
+            if (!string.IsNullOrWhiteSpace(managedDir))
+            {
+                return Path.GetFullPath(Path.Combine(managedDir, "Mods", "disabled"));
+            }
+        }
+
+        return null;
     }
 
     private static string FindRepoRoot()

@@ -66,7 +66,7 @@ internal static partial class StudioScenarioHarness
         try
         {
             Set("defaultFrameRate", "99.999"); // Keep the user's persisted default untouched.
-            await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+            await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
             Require(boot.IsWaiting && boot.NativeCompletedFrames == 0, "protected frame zero");
             Execute(vm.NewFullRunMovieCommand);
             await Command(vm.StepCommand);

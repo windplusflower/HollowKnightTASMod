@@ -314,7 +314,7 @@ internal static partial class StudioScenarioHarness
             Require(movies.SequenceInitialSaves?.Id == protectedSource.InitialSaves!.Id,
                 "ordinary document open binds the exact source initial saves before cold launch");
         }
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
         byte[]? actualDBytes = null;
         string? inputRouteRecordingPath = null;
         long inputRouteSegmentFrame = 0;

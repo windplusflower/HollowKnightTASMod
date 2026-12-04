@@ -22,12 +22,15 @@ param(
     [int] $FramePaddingAfter = 1,
     [string] $OutputDirectory = '',
     [switch] $DiffOnly,
-    [string] $InstallDirectory = ''
+    [string] $InstallDirectory = '',
+    [string] $PrivateKeyPath = '',
+    [string] $PublicKeyPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+. (Join-Path $repo 'scripts\Resolve-LocalBuildPaths.ps1')
 $diffScript = Join-Path $PSScriptRoot 'Diff-AcceptanceRngDiag.py'
 if (-not (Test-Path -LiteralPath $diffScript -PathType Leaf)) {
     throw "Required script not found: $diffScript"
@@ -242,18 +245,14 @@ if (-not $pkgPath -or -not (Test-Path -LiteralPath $pkgPath -PathType Leaf)) {
     throw "Acceptance sequence package not found: '$pkgPath'"
 }
 
-$install = if ($InstallDirectory) {
-    [IO.Path]::GetFullPath($InstallDirectory)
-} else {
-    'D:/SteamLibrary/steamapps/common/Hollow Knight/hollow_knight_Data/Managed/Mods/HollowKnightTAS'
-}
+$install = Resolve-HKModInstallDir -ExplicitPath $InstallDirectory -RepoRoot $repo
 if (-not (Test-Path -LiteralPath $install -PathType Container)) {
     throw "Installed mod directory not found: $install"
 }
 $companion = Join-Path $install 'Companion/win-x64'
 $bundleTool = Join-Path $repo 'src/HollowKnightTAS.BundleTool/bin/Release/net8.0/HollowKnightTAS.BundleTool.dll'
-$privateKey = Join-Path $repo '.local/signing/companion-private.json'
-$publicKey = Join-Path $repo '.local/signing/companion-public.json'
+$privateKey = Resolve-PathWithEnvFallback -ExplicitPath $PrivateKeyPath -EnvVarName 'HKTAS_PRIVATE_KEY' -DefaultPath (Join-Path $repo '.local/signing/companion-private.json')
+$publicKey = Resolve-PathWithEnvFallback -ExplicitPath $PublicKeyPath -EnvVarName 'HKTAS_PUBLIC_KEY' -DefaultPath (Join-Path $repo '.local/signing/companion-public.json')
 $runtimeDll = Join-Path $repo 'src/HollowKnightTAS.Runtime/bin/Release/HollowKnightTAS.dll'
 $runtimeCoreDll = Join-Path $repo 'src/HollowKnightTAS.Runtime/bin/Release/HollowKnightTAS.Core.dll'
 $harnessBuild = Join-Path $repo 'scripts/harnesses/StudioScenarioHarness/bin/Release/net8.0-windows10.0.19041.0/win-x64'

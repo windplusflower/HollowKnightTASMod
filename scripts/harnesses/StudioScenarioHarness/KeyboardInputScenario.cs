@@ -20,7 +20,7 @@ internal static partial class StudioScenarioHarness
         Set("worldlines", new StudioTimelineStore(Path.Combine(output, "timelines.json")));
         Set("initialSaveCacheRoot", Path.Combine(output, "initial-saves"));
         Set("activeSequenceDirectory", output);
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath());
         vm.NewFullRunMovieCommand.Execute(null);
         await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession != null, "runtime connected");

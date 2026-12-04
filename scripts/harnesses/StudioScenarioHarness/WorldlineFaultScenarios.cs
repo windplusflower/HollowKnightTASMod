@@ -35,7 +35,7 @@ internal static partial class StudioScenarioHarness
         var source = Path.Combine(output, "old-seeded.hktaspack");
         await SequencePackage.WriteAsync(source, raw, saves);
         await vm.OpenMovieFileAsync(source);
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
         await vm.FrameMenuAsync("rebuild", 3000);
         Require(boot.FullRunFaultCode == 41, "unchanged old seeded Movie reproduces native fault 41");
         var faults = Directory.GetFiles(Path.Combine(movies.ShadowRoot, "HollowKnightTAS"), "full-run-fault.txt", SearchOption.AllDirectories);

@@ -45,7 +45,7 @@ internal static partial class StudioScenarioHarness
             boot.Refresh(); Require(boot.NativeCompletedFrames == before && boot.IsWaiting, label + " observation does not advance paused native frame");
             return InfoOverlayModel.Decode(result["snapshotJson"]);
         }
-        await Field<Func<string, Task>>(vm, "launchGame")(@"D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight.exe");
+        await Field<Func<string, Task>>(vm, "launchGame")(ResolveGameExecutablePath(args));
         Execute(vm.NewFullRunMovieCommand);
         await Command(vm.StepCommand);
         await Until(() => vm.SelectedSession?.Client.IsConnected == true, "info Runtime connected", 120);

@@ -4,7 +4,6 @@
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <HKManagedDir Condition="'$(HKManagedDir)' == ''">D:\SteamLibrary\steamapps\common\Hollow Knight\hollow_knight_Data\Managed</HKManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,4 +11,11 @@
       <HintPath>$(HKManagedDir)\Mono.Cecil.dll</HintPath>
     </Reference>
   </ItemGroup>
+
+  <Target Name="ValidateLocalBuildConfig" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(HKManagedDir)' == ''"
+           Text="HKManagedDir is not set. Copy LocalBuildProperties.props.example to LocalBuildProperties.props or pass -p:HKManagedDir=..." />
+    <Error Condition="!Exists('$(HKManagedDir)\Mono.Cecil.dll')"
+           Text="Mono.Cecil.dll was not found under HKManagedDir ($(HKManagedDir)). Verify LocalBuildProperties.props." />
+  </Target>
 </Project>
