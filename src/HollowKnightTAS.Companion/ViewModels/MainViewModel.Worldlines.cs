@@ -326,15 +326,16 @@ namespace HollowKnightTAS.Companion.ViewModels
                     UiText.T("删除时间线子树"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return (0, 0);
             IReadOnlyList<string> prunedCheckpoints = Array.Empty<string>();
+            HashSet<int> removedIds = new();
             worldlines!.Update(library =>
             {
                 var target = library.Trees.Single(t => t.Id == tree.Id);
-                var removed = target.Subtree(node.Id);
+                removedIds = target.Subtree(node.Id);
                 prunedCheckpoints = target.Delete(node.Id);
                 foreach (var slot in library.QuickSlots.Where(p =>
                 {
                     var parts = p.Value.Split(':');
-                    return parts[0] == tree.Id && parts.Skip(1).Any(id => int.TryParse(id, out var n) && removed.Contains(n));
+                    return parts[0] == tree.Id && parts.Skip(1).Any(id => int.TryParse(id, out var n) && removedIds.Contains(n));
                 }).Select(p => p.Key).ToArray())
                     library.QuickSlots.Remove(slot);
             });
@@ -342,12 +343,29 @@ namespace HollowKnightTAS.Companion.ViewModels
             {
                 try { SceneCheckpoints.RemoveCheckpoint(checkpointId); } catch { }
             }
-            var removedList = tree.Subtree(node.Id);
-            foreach (var removedId in removedList)
+            foreach (var removedId in removedIds)
             {
                 try { SceneCheckpoints.DeleteBranch(tree.Id, FormatBranchId(removedId)); } catch { }
             }
-            RefreshWorldlines(tree.Id); TimelineTreeStatus = $"已删除 {count} 个存档节点；其他世界线保留。";
+            if (activeDraftTree == tree.Id)
+            {
+                if (activeDraftTip is int tip && removedIds.Contains(tip))
+                    activeDraftTip = null;
+                lastSavedBranchMovie = null;
+                lastSavedBranchNative = -1;
+            }
+            if (freshTimeline != null && !TimelineTrees.Any(t => t.Id == tree.Id))
+            {
+                selectedTimelineTree = freshTimeline;
+                selectedWorldline = freshTimeline.Nodes[0];
+                selectedTimelineNode = selectedWorldline;
+                NotifyWorldlines();
+            }
+            else
+            {
+                RefreshWorldlines(tree.Id);
+            }
+            TimelineTreeStatus = $"已删除 {count} 个存档节点；其他世界线保留。";
             return (count, prunedCheckpoints.Count);
         }
 

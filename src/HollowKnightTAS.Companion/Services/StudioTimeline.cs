@@ -237,6 +237,7 @@ namespace HollowKnightTAS.Companion.Services
             Nodes.RemoveAll(n => n.Id != 0 && removed.Contains(n.Id));
             if (removed.Contains(0) && Nodes.Count == 1 && Nodes[0].Id == 0)
             {
+                Nodes[0].Movie = "";
                 var allRemoved = Checkpoints.Select(c => c.CheckpointId).ToArray();
                 Checkpoints.Clear();
                 return allRemoved;

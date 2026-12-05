@@ -149,7 +149,14 @@ namespace HollowKnightTAS.Companion.Tests
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, tree.Nodes.Select(n => n.Id).ToArray());
             Assert.AreEqual(5, tree.Add(20, Text(edited), Baseline()).Id);
             tree.Delete(0);
-            Assert.AreEqual(1, tree.Nodes.Count); Assert.AreEqual(0, tree.Nodes[0].Id);
+            Assert.AreEqual(1, tree.Nodes.Count);
+            Assert.AreEqual(0, tree.Nodes[0].Id);
+            Assert.AreEqual("", tree.Nodes[0].Movie);
+            var replacement = MovieV2RangeEditor.Paint(edited, 12, 2, "Right", true);
+            var replacementText = Text(replacement);
+            var readded = tree.Add(25, replacementText, Baseline());
+            Assert.AreEqual(0, readded.ParentId);
+            Assert.AreEqual(replacementText, tree.Nodes[0].Movie);
         }
         [TestMethod]
         public void PersistReloadAndFailedTransactionKeepOriginalTreeIntact()
