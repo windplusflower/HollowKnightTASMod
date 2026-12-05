@@ -159,7 +159,21 @@ namespace HollowKnightTAS.Companion.ViewModels
             clone.OriginalHashes = new Dictionary<string, string>(sequenceInitialSaves.Hashes);
             if (clone.Nodes.Count == 1 && clone.Nodes[0].Movie.Length == 0)
                 clone.Nodes[0].Movie = savedMovie;
+            var prunedCheckpointIds = new HashSet<string>(StringComparer.Ordinal);
+            if (clone.Nodes.Sum(n => (long)n.Movie.Length) * 2L + clone.Nodes.Count * 256L > SequencePackage.MaximumTimelineBytes / 2
+                && JsonSerializer.SerializeToUtf8Bytes(clone).Length > SequencePackage.MaximumTimelineBytes)
+            {
+                var protectedIds = CollectProtectedNodeIds(worldlines.Library, tree.Id);
+                var (_, pruned) = clone.PruneAutoBranchTips(
+                    protectedIds,
+                    maxAutoBranchTips: int.MaxValue,
+                    maxSerializedBytes: TimelineTree.DefaultMaxTreeBytes);
+                foreach (var cid in pruned)
+                    prunedCheckpointIds.Add(cid);
+            }
             var packets = SceneCheckpoints.GetTreePackets(tree.Id);
+            if (prunedCheckpointIds.Count > 0)
+                packets = packets.Where(p => !prunedCheckpointIds.Contains(p.Header.CheckpointId)).ToArray();
             return (clone, packets);
         }
 

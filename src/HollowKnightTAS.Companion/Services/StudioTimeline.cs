@@ -27,11 +27,17 @@ namespace HollowKnightTAS.Companion.Services
         public bool IsBranchTip { get; set; }
         public bool IsUnverified { get; set; }
         public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? LastAccessedUtc { get; set; }
+        [JsonIgnore]
+        public DateTime EffectiveLastUsedUtc => LastAccessedUtc ?? CreatedUtc;
         [JsonIgnore] public string Label => Id == 0 ? "起点 · Frame 0" : IsBranchTip ? $"最远进度 · Frame {Frame}" : IsUnverified ? $"未验证存档 {Id} · Frame {Frame}" : $"存档 {Id} · Frame {Frame}";
     }
 
     public sealed class TimelineTree
     {
+        public const int DefaultMaxAutoBranchTips = 12;
+        public const int DefaultMaxTreeBytes = 24 * 1024 * 1024;
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "时间线 " + DateTime.Now.ToString("MM-dd HH:mm:ss");
         public int NextId { get; set; } = 1;
@@ -107,6 +113,7 @@ namespace HollowKnightTAS.Companion.Services
                 _ = MovieV2Prefix.Take(candidate, frame);
                 tip.Frame = Math.Max(tip.Frame, frame);
                 tip.Movie = movie;
+                tip.LastAccessedUtc = DateTime.UtcNow;
                 // A new explicit save can become the tip's parent without changing
                 // the tip id (quick-slot references remain stable).
                 tip.ParentId = Nodes.Where(n => !n.IsBranchTip && !n.IsUnverified && n.Frame <= tip.Frame)
@@ -116,6 +123,7 @@ namespace HollowKnightTAS.Companion.Services
             }
             var created = Add(frame, movie, hashes);
             created.IsBranchTip = true;
+            created.LastAccessedUtc = DateTime.UtcNow;
             return created;
         }
 
@@ -243,6 +251,59 @@ namespace HollowKnightTAS.Companion.Services
                 return allRemoved;
             }
             return PruneOrphanedCheckpoints();
+        }
+
+        public (IReadOnlyList<int> RemovedNodeIds, IReadOnlyList<string> PrunedCheckpointIds) PruneAutoBranchTips(
+            IReadOnlyCollection<int>? protectedNodeIds = null,
+            int maxAutoBranchTips = DefaultMaxAutoBranchTips,
+            int maxSerializedBytes = DefaultMaxTreeBytes)
+        {
+            var parentIds = Nodes.Where(n => n.ParentId.HasValue).Select(n => n.ParentId!.Value).ToHashSet();
+            var candidates = Nodes
+                .Where(n => n.Id != 0
+                    && n.IsBranchTip
+                    && !parentIds.Contains(n.Id)
+                    && (protectedNodeIds == null || !protectedNodeIds.Contains(n.Id)))
+                .OrderBy(n => n.EffectiveLastUsedUtc)
+                .ThenBy(n => n.Id)
+                .ToList();
+            if (candidates.Count == 0)
+                return (Array.Empty<int>(), Array.Empty<string>());
+
+            var removedIds = new List<int>();
+            int tipCount = Nodes.Count(n => n.IsBranchTip);
+            int candidateIndex = 0;
+            while (tipCount > maxAutoBranchTips && candidateIndex < candidates.Count)
+            {
+                var victim = candidates[candidateIndex++];
+                if (Nodes.Remove(victim))
+                {
+                    removedIds.Add(victim.Id);
+                    tipCount--;
+                }
+            }
+
+            if (maxSerializedBytes > 0 && candidateIndex < candidates.Count)
+            {
+                long estimatedBytes = Nodes.Sum(n => (long)n.Movie.Length) * 2L + Nodes.Count * 256L;
+                if (estimatedBytes > maxSerializedBytes / 2)
+                {
+                    while (candidateIndex < candidates.Count
+                        && JsonSerializer.SerializeToUtf8Bytes(this).Length > maxSerializedBytes)
+                    {
+                        var victim = candidates[candidateIndex++];
+                        if (Nodes.Remove(victim))
+                        {
+                            removedIds.Add(victim.Id);
+                        }
+                    }
+                }
+            }
+
+            if (removedIds.Count == 0)
+                return (Array.Empty<int>(), Array.Empty<string>());
+            var prunedCheckpoints = PruneOrphanedCheckpoints();
+            return (removedIds, prunedCheckpoints);
         }
 
         public IReadOnlyList<string> PruneOrphanedCheckpoints()

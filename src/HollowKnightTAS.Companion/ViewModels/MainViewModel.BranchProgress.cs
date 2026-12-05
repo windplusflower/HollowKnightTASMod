@@ -15,6 +15,7 @@ namespace HollowKnightTAS.Companion.ViewModels
         private long lastSavedBranchNative = -1;
         private string? activeDraftTree;
         private int? activeDraftTip;
+        private (string TreeId, int LeafId)? pendingWorldlineSwitch;
 
         // Pause/close/file-switch persistence. A mutable tip stores the furthest
         // executed boundary; explicit saves stay immutable.
@@ -58,8 +59,18 @@ namespace HollowKnightTAS.Companion.ViewModels
                     {
                         // Editing past input does not make the current game an
                         // execution of that edit. Keep its original reached tip.
-                        StoreBranchTip(snapshot.Frame, snapshot.Movie);
-                        activeDraftTip = null;
+                        var alreadySavedSnapshot = tree.Nodes.Any(n =>
+                            n.Frame == snapshot.Frame && n.Movie == snapshot.Movie);
+                        if (!alreadySavedSnapshot)
+                        {
+                            StoreBranchTip(snapshot.Frame, snapshot.Movie);
+                            activeDraftTip = null;
+                        }
+                        else if (activeDraftTip is int currentTipId
+                            && tree.Nodes.Any(n => n.Id == currentTipId && n.Frame == snapshot.Frame && n.Movie == snapshot.Movie))
+                        {
+                            activeDraftTip = null;
+                        }
                     }
                 }
                 StoreBranchTip(frame, MovieText);
@@ -74,6 +85,7 @@ namespace HollowKnightTAS.Companion.ViewModels
             var id = activeDraftTree!;
             var oldTip = activeDraftTip;
             int tipId = 0;
+            (IReadOnlyList<int> RemovedNodeIds, IReadOnlyList<string> PrunedCheckpointIds) pruned = (Array.Empty<int>(), Array.Empty<string>());
             worldlines!.Update(library =>
             {
                 var tree = library.Trees.Single(t => t.Id == id);
@@ -82,10 +94,51 @@ namespace HollowKnightTAS.Companion.ViewModels
                 tipId = tree.UpdateTip(frame, movie, hashes, oldTip).Id;
                 library.ActiveTreeId = id;
                 SyncTreeCheckpoints(tree, frame, movie, oldTip, tipId);
+                var protectedIds = CollectProtectedNodeIds(library, id, tipId);
+                pruned = tree.PruneAutoBranchTips(protectedIds);
             });
+            CleanupPrunedSceneCheckpoints(id, pruned.RemovedNodeIds, pruned.PrunedCheckpointIds);
             activeDraftTip = tipId;
             if (selectedTimelineTree?.Id == id)
                 RefreshWorldlines(id, tipId, selectedTimelineNode?.Id);
+        }
+
+        private HashSet<int> CollectProtectedNodeIds(TimelineLibrary library, string treeId, int? extraNodeId = null)
+        {
+            var protectedIds = new HashSet<int>();
+            if (extraNodeId is int extraId) protectedIds.Add(extraId);
+            if (activeDraftTree == treeId && activeDraftTip is int draftTipId)
+                protectedIds.Add(draftTipId);
+            if (pendingWorldlineSwitch is { } pending && pending.TreeId == treeId)
+                protectedIds.Add(pending.LeafId);
+            if (selectedTimelineTree?.Id == treeId)
+            {
+                if (selectedWorldline != null) protectedIds.Add(selectedWorldline.Id);
+                if (selectedTimelineNode != null) protectedIds.Add(selectedTimelineNode.Id);
+            }
+            foreach (var entry in library.QuickSlots.Values)
+            {
+                var parts = entry.Split(':');
+                if (parts[0] != treeId) continue;
+                foreach (var part in parts.Skip(1))
+                {
+                    if (int.TryParse(part, out var n))
+                        protectedIds.Add(n);
+                }
+            }
+            return protectedIds;
+        }
+
+        private void CleanupPrunedSceneCheckpoints(string treeId, IReadOnlyList<int> removedNodeIds, IReadOnlyList<string> prunedCheckpointIds)
+        {
+            foreach (var checkpointId in prunedCheckpointIds)
+            {
+                try { SceneCheckpoints.RemoveCheckpoint(checkpointId); } catch { }
+            }
+            foreach (var removedId in removedNodeIds)
+            {
+                try { SceneCheckpoints.DeleteBranch(treeId, FormatBranchId(removedId)); } catch { }
+            }
         }
 
         private void UseSelectedWorldline()
@@ -119,14 +172,37 @@ namespace HollowKnightTAS.Companion.ViewModels
         private async Task SwitchWorldlineCoreAsync(string treeId, int leafId)
         {
             if (sequenceSaving) throw new InvalidOperationException("请等待当前保存完成。");
-            await CancelAutoSceneCheckpointCaptureAsync();
-            await SaveCurrentBranchAsync(closing: true);
-            selectedTimelineTree = TimelineTrees.Single(t => t.Id == treeId);
-            selectedWorldline = selectedTimelineTree.Nodes.Single(n => n.Id == leafId);
-            selectedTimelineNode = selectedWorldline;
-            UseSelectedWorldline();
-            SceneCheckpoints.ActivateBranch(treeId, FormatBranchId(leafId));
-            NotifyWorldlines();
+            pendingWorldlineSwitch = (treeId, leafId);
+            try
+            {
+                await CancelAutoSceneCheckpointCaptureAsync();
+                await SaveCurrentBranchAsync(closing: true);
+                if (worldlines != null)
+                {
+                    var targetTree = worldlines.Library.Trees.FirstOrDefault(t => t.Id == treeId);
+                    var targetLeaf = targetTree?.Nodes.FirstOrDefault(n => n.Id == leafId);
+                    if (targetLeaf != null && targetLeaf.IsBranchTip)
+                    {
+                        var now = DateTime.UtcNow;
+                        worldlines.Update(library =>
+                        {
+                            var tree = library.Trees.FirstOrDefault(t => t.Id == treeId);
+                            var node = tree?.Nodes.FirstOrDefault(n => n.Id == leafId && n.IsBranchTip);
+                            if (node != null) node.LastAccessedUtc = now;
+                        });
+                    }
+                }
+                selectedTimelineTree = TimelineTrees.Single(t => t.Id == treeId);
+                selectedWorldline = selectedTimelineTree.Nodes.Single(n => n.Id == leafId);
+                selectedTimelineNode = selectedWorldline;
+                UseSelectedWorldline();
+                SceneCheckpoints.ActivateBranch(treeId, FormatBranchId(leafId));
+                NotifyWorldlines();
+            }
+            finally
+            {
+                pendingWorldlineSwitch = null;
+            }
         }
     }
 }
