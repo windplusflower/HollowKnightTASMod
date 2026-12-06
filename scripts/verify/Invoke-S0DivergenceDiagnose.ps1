@@ -158,9 +158,9 @@ $outputRoot = if ($OutputDirectory) {
 }
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 
-$targetRestoreSegment = if ($targetS0.resolvedSegmentName) {
+$targetRestoreSegment = if ($null -ne $targetS0.PSObject.Properties['resolvedSegmentName'] -and $targetS0.resolvedSegmentName) {
     [string]$targetS0.resolvedSegmentName
-} elseif ($targetS0.segmentName) {
+} elseif ($null -ne $targetS0.PSObject.Properties['segmentName'] -and $targetS0.segmentName) {
     [string]$targetS0.segmentName
 } else {
     ''
