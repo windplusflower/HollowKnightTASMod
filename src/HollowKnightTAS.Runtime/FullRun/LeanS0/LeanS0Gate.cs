@@ -207,7 +207,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 ("focusMP_amount", 0f),
                 ("recoilVector", Vector2.zero),
                 ("dashEffect", null),
-                ("takeDamageCoroutine", null)
+                ("takeDamageCoroutine", null),
+                ("fallTrailGenerated", false)
             };
             var result = new (FieldInfo? Field, object? ZeroValue)[specs.Length];
             for (int i = 0; i < specs.Length; i++)
