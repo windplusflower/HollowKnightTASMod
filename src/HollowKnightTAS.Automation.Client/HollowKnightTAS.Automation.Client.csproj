@@ -3,7 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>HollowKnightTAS.Automation.Client</AssemblyName>
     <RootNamespace>HollowKnightTAS.Automation.Client</RootNamespace>
-    <Version>1.1.2</Version>
+    <Version>1.1.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
