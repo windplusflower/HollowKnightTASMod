@@ -208,7 +208,44 @@ namespace HollowKnightTAS.Runtime.FullRun
                 ("recoilVector", Vector2.zero),
                 ("dashEffect", null),
                 ("takeDamageCoroutine", null),
-                ("fallTrailGenerated", false)
+                ("fallTrailGenerated", false),
+                ("nailArt_cyclone", false),
+                ("floatingBufferTimer", 0f),
+                ("lookDelayTimer", 0f),
+                ("recoilTimer", 0f),
+                ("nailChargeTimer", 0f),
+                ("enteringVertically", false),
+                ("runMsgSent", false),
+                ("runEffect", null),
+                ("grubberFlyBeam", null),
+                ("<sceneEntryGate>k__BackingField", null),
+                ("tilemapTestActive", false),
+                ("tilemapTestCoroutine", null),
+                ("airDashed", false),
+                ("doubleJumped", false),
+                ("dashingDown", false),
+                ("recoilLarge", false),
+                ("hardLandingTimer", 0f),
+                ("dashLandingTimer", 0f),
+                ("hardLanded", false),
+                ("fallRumble", false),
+                ("hardLandFailSafeTimer", 0f),
+                ("hazardDeathTimer", 0f),
+                ("lastInputState", Vector2.zero),
+                ("conveyorSpeed", 0f),
+                ("conveyorSpeedV", 0f),
+                ("startWithWallslide", false),
+                ("startWithJump", false),
+                ("startWithFullJump", false),
+                ("startWithDash", false),
+                ("startWithAttack", false),
+                ("endBeta", null),
+                ("back_dash_timer", 0f),
+                ("runPuffTimer", 0f),
+                ("fallCheckFlagged", false),
+                ("fadedSceneIn", false),
+                ("stopWalkingOut", false),
+                ("boundsChecking", false)
             };
             var result = new (FieldInfo? Field, object? ZeroValue)[specs.Length];
             for (int i = 0; i < specs.Length; i++)
@@ -330,6 +367,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 hero.cState.casting = false;
                 hero.cState.castRecoiling = false;
                 hero.cState.wallJumping = false;
+                hero.cState.wallSliding = false;
+                hero.cState.touchingWall = false;
                 hero.cState.superDashing = false;
                 hero.cState.superDashOnWall = false;
                 hero.cState.spellQuake = false;

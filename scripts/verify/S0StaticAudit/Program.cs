@@ -98,6 +98,212 @@ internal static class Program
         "HeroAudioController"
     };
 
+    private static readonly HashSet<string> LeanS0GateResetHeroFields = new(StringComparer.Ordinal)
+    {
+        // Direct resets in NormalizeHeroController
+        "HeroController.inAcid",
+        "HeroController.touchingWallL",
+        "HeroController.touchingWallR",
+        "HeroController.wallSlidingL",
+        "HeroController.wallSlidingR",
+        "HeroController.wallLocked",
+        "HeroController.controlReqlinquished",
+        "HeroController.attackDuration",
+        "HeroController.altAttackTime",
+        "HeroController.OnTakenDamage",
+        // TransientHeroResetFields
+        "HeroController.wallUnstickSteps",
+        "HeroController.wallLockSteps",
+        "HeroController.wallJumpedL",
+        "HeroController.wallJumpedR",
+        "HeroController.currentWalljumpSpeed",
+        "HeroController.walljumpSpeedDecel",
+        "HeroController.wallSlashing",
+        "HeroController.wallslideClipTimer",
+        "HeroController.playingWallslideClip",
+        "HeroController.playedMantisClawClip",
+        "HeroController.jumpQueueSteps",
+        "HeroController.jumpQueuing",
+        "HeroController.doubleJumpQueueSteps",
+        "HeroController.doubleJumpQueuing",
+        "HeroController.jumpReleaseQueueSteps",
+        "HeroController.jumpReleaseQueuing",
+        "HeroController.attackQueueSteps",
+        "HeroController.attackQueuing",
+        "HeroController.dashQueueSteps",
+        "HeroController.dashQueuing",
+        "HeroController.landingBufferSteps",
+        "HeroController.ledgeBufferSteps",
+        "HeroController.headBumpSteps",
+        "HeroController.drainMP",
+        "HeroController.drainMP_timer",
+        "HeroController.drainMP_time",
+        "HeroController.MP_drained",
+        "HeroController.drainMP_seconds",
+        "HeroController.focusMP_amount",
+        "HeroController.recoilVector",
+        "HeroController.dashEffect",
+        "HeroController.takeDamageCoroutine",
+        "HeroController.fallTrailGenerated",
+        "HeroController.nailArt_cyclone",
+        "HeroController.floatingBufferTimer",
+        "HeroController.lookDelayTimer",
+        "HeroController.recoilTimer",
+        "HeroController.nailChargeTimer",
+        "HeroController.enteringVertically",
+        "HeroController.runMsgSent",
+        "HeroController.runEffect",
+        "HeroController.grubberFlyBeam",
+        "HeroController.<sceneEntryGate>k__BackingField",
+        "HeroController.tilemapTestActive",
+        "HeroController.tilemapTestCoroutine",
+        "HeroController.airDashed",
+        "HeroController.doubleJumped",
+        "HeroController.dashingDown",
+        "HeroController.recoilLarge",
+        "HeroController.hardLandingTimer",
+        "HeroController.dashLandingTimer",
+        "HeroController.hardLanded",
+        "HeroController.fallRumble",
+        "HeroController.hardLandFailSafeTimer",
+        "HeroController.hazardDeathTimer",
+        "HeroController.lastInputState",
+        "HeroController.conveyorSpeed",
+        "HeroController.conveyorSpeedV",
+        "HeroController.startWithWallslide",
+        "HeroController.startWithJump",
+        "HeroController.startWithFullJump",
+        "HeroController.startWithDash",
+        "HeroController.startWithAttack",
+        "HeroController.endBeta",
+        "HeroController.back_dash_timer",
+        "HeroController.runPuffTimer",
+        "HeroController.fallCheckFlagged",
+        "HeroController.fadedSceneIn",
+        "HeroController.stopWalkingOut",
+        "HeroController.boundsChecking",
+        // HeroControllerStates reset in NormalizeHeroController
+        "HeroControllerStates.altAttack",
+        "HeroControllerStates.invulnerable",
+        "HeroControllerStates.nailCharging",
+        "HeroControllerStates.falling",
+        "HeroControllerStates.recoiling",
+        "HeroControllerStates.recoilFrozen",
+        "HeroControllerStates.casting",
+        "HeroControllerStates.castRecoiling",
+        "HeroControllerStates.wallJumping",
+        "HeroControllerStates.wallSliding",
+        "HeroControllerStates.touchingWall",
+        "HeroControllerStates.superDashing",
+        "HeroControllerStates.superDashOnWall",
+        "HeroControllerStates.spellQuake",
+        "HeroControllerStates.focusing",
+        "HeroControllerStates.lookingUp",
+        "HeroControllerStates.lookingDown",
+        "HeroControllerStates.lookingUpAnim",
+        "HeroControllerStates.lookingDownAnim",
+        "HeroControllerStates.dead",
+        "HeroControllerStates.hazardDeath",
+        "HeroControllerStates.hazardRespawning",
+        "HeroControllerStates.preventDash",
+        "HeroControllerStates.preventBackDash",
+        "HeroControllerStates.dashCooldown",
+        "HeroControllerStates.backDashCooldown",
+        "HeroControllerStates.freezeCharge",
+        "HeroControllerStates.inAcid",
+        "HeroControllerStates.swimming",
+        "HeroControllerStates.onConveyor",
+        "HeroControllerStates.onConveyorV",
+        "HeroControllerStates.inConveyorZone",
+        "HeroControllerStates.slidingLeft",
+        "HeroControllerStates.slidingRight",
+        "HeroControllerStates.touchingNonSlider",
+        "HeroControllerStates.nearBench",
+        "HeroControllerStates.inWalkZone"
+    };
+
+    private static readonly HashSet<string> LeanS0SnapshotCarriedHeroFields = new(StringComparer.Ordinal)
+    {
+        "HeroController.exitedSuperDashing",
+        "HeroController.exitedQuake",
+        "HeroController.enterWithoutInput",
+        "HeroController.attack_cooldown",
+        "HeroController.dashCooldownTimer",
+        "HeroController.shadowDashTimer",
+        "HeroController.parryInvulnTimer",
+        "HeroController.preventCastByDialogueEndTimer",
+        "HeroController.hitsSinceShielded",
+        "HeroController.wieldingLantern",
+        "HeroController.takeNoDamage",
+        "HeroController.blockerFix",
+        "HeroController.jumped_steps",
+        "HeroController.nailChargeTime",
+        "HeroController.joniBeam",
+        "HeroController.carefreeShieldEquipped",
+        "HeroControllerStates.facingRight"
+    };
+
+    private static readonly HashSet<string> HeroTransitionOrRuntimeFields = new(StringComparer.Ordinal)
+    {
+        "HeroController.hero_state",
+        "HeroController.transitionState",
+        "HeroController.damageMode",
+        "HeroController.acceptingInput",
+        "HeroController.isHeroInPosition",
+        "HeroController.transition_vel",
+        "HeroController.prevGravityScale",
+        "HeroController.isEnteringFirstLevel",
+        "HeroController.isGameplayScene",
+        "HeroController.current_velocity",
+        "HeroController.positionHistory",
+        "HeroControllerStates.transitioning",
+        "HeroControllerStates.onGround",
+        "HeroControllerStates.wasOnGround"
+    };
+
+    private static readonly HashSet<string> HeroClearedByEnterSceneFields = new(StringComparer.Ordinal)
+    {
+        "HeroController.move_input",
+        "HeroController.vertical_input",
+        "HeroController.jump_steps",
+        "HeroController.doubleJump_steps",
+        "HeroController.dash_timer",
+        "HeroController.attack_time",
+        "HeroController.bounceTimer",
+        "HeroController.recoilSteps",
+        "HeroController.<fallTimer>k__BackingField",
+        "HeroController.prev_hero_state",
+        "HeroController.gatePosition",
+        "HeroController.slashComponent",
+        "HeroController.slashFsm",
+        "HeroControllerStates.dashing",
+        "HeroControllerStates.jumping",
+        "HeroControllerStates.doubleJumping",
+        "HeroControllerStates.backDashing",
+        "HeroControllerStates.shadowDashing",
+        "HeroControllerStates.attacking",
+        "HeroControllerStates.upAttacking",
+        "HeroControllerStates.downAttacking",
+        "HeroControllerStates.bouncing",
+        "HeroControllerStates.shroomBouncing",
+        "HeroControllerStates.recoilingLeft",
+        "HeroControllerStates.recoilingRight",
+        "HeroControllerStates.willHardLand",
+        "HeroControllerStates.isPaused"
+    };
+
+    private static readonly HashSet<string> HeroInitOnlyWriteMethods = new(StringComparer.Ordinal)
+    {
+        ".ctor", ".cctor", "Awake", "Start", "SetupGameRefs", "FindGameRefs", "SceneInit"
+    };
+
+    private static readonly HashSet<string> HeroStructuralRefFields = new(StringComparer.Ordinal)
+    {
+        "HeroController.<geoCounter>k__BackingField",
+        "HeroController.<proxyFSM>k__BackingField",
+        "HeroController.playerData"
+    };
+
     private static readonly string[] TimerOrCounterKeywords =
     [
         "timer", "time", "delay", "cooldown", "duration", "elapsed",
@@ -166,6 +372,7 @@ internal static class Program
         var scannedAssemblies = new List<string>();
         var rngCallers = new List<RngCallerRecord>();
         var mutableStaticFields = new List<MutableStaticFieldRecord>();
+        var heroControllerFields = new List<HeroControllerFieldRecord>();
         var ddolCalls = new List<DdolCallRecord>();
         var componentRisks = new List<ComponentRiskRecord>();
         int totalMonoBehaviours = 0;
@@ -193,6 +400,7 @@ internal static class Program
             if (string.Equals(fileName, "Assembly-CSharp.dll", StringComparison.OrdinalIgnoreCase))
             {
                 ScanMutableStaticFields(allTypes, mutableStaticFields);
+                ScanHeroControllerFields(allTypes, heroControllerFields);
                 ScanDdolCalls(allTypes, ddolCalls);
                 totalMonoBehaviours = ScanComponentRisks(allTypes, componentRisks);
             }
@@ -230,11 +438,20 @@ internal static class Program
             return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.TypeName, b.TypeName);
         });
 
+        heroControllerFields.Sort((a, b) =>
+        {
+            int cmp = StringComparer.Ordinal.Compare(a.Category, b.Category);
+            if (cmp != 0) return cmp;
+            cmp = StringComparer.Ordinal.Compare(a.DeclaringType, b.DeclaringType);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.FieldName, b.FieldName);
+        });
+
         AuditSummary summary = BuildSummary(
             scannedAssemblies,
             totalMonoBehaviours,
             rngCallers,
             mutableStaticFields,
+            heroControllerFields,
             ddolCalls,
             componentRisks);
 
@@ -246,6 +463,7 @@ internal static class Program
             Summary = summary,
             RngCallers = rngCallers,
             MutableStaticFields = mutableStaticFields,
+            HeroControllerFields = heroControllerFields,
             DdolCalls = ddolCalls,
             ComponentRisks = componentRisks
         };
@@ -499,6 +717,87 @@ internal static class Program
                 });
             }
         }
+    }
+
+    private static void ScanHeroControllerFields(List<TypeDefinition> allTypes, List<HeroControllerFieldRecord> output)
+    {
+        var targetTypeNames = new HashSet<string>(StringComparer.Ordinal) { "HeroController", "HeroControllerStates" };
+        var writesByFieldKey = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        foreach (TypeDefinition type in allTypes)
+        {
+            if (!type.HasMethods) continue;
+            foreach (MethodDefinition method in type.Methods)
+            {
+                if (!method.HasBody || method.Body == null) continue;
+                foreach (Instruction instr in method.Body.Instructions)
+                {
+                    if (instr.OpCode != OpCodes.Stfld && instr.OpCode != OpCodes.Ldflda) continue;
+                    if (instr.Operand is not FieldReference fr) continue;
+                    string ownerName = StripGenericArity(fr.DeclaringType.Name);
+                    if (!targetTypeNames.Contains(ownerName)) continue;
+
+                    string key = $"{ownerName}.{fr.Name}";
+                    if (!writesByFieldKey.TryGetValue(key, out HashSet<string>? writers))
+                    {
+                        writers = new HashSet<string>(StringComparer.Ordinal);
+                        writesByFieldKey[key] = writers;
+                    }
+                    writers.Add($"{StripGenericArity(type.Name)}.{method.Name}");
+                }
+            }
+        }
+
+        foreach (TypeDefinition type in allTypes)
+        {
+            string shortType = StripGenericArity(type.Name);
+            if (!targetTypeNames.Contains(shortType) || !type.HasFields) continue;
+
+            foreach (FieldDefinition field in type.Fields)
+            {
+                if (field.IsStatic || field.IsLiteral || field.IsInitOnly) continue;
+
+                string key = $"{shortType}.{field.Name}";
+                List<string> writeMethods = writesByFieldKey.TryGetValue(key, out HashSet<string>? writers)
+                    ? writers.OrderBy(w => w, StringComparer.Ordinal).ToList()
+                    : new List<string>();
+
+                string category = ClassifyHeroControllerField(key, field, writeMethods);
+                bool covered = category == "CoveredByLeanS0Gate" || category == "CoveredByLeanS0Snapshot";
+                output.Add(new HeroControllerFieldRecord
+                {
+                    DeclaringType = shortType,
+                    FieldName = field.Name,
+                    FieldType = field.FieldType.FullName,
+                    Category = category,
+                    CoveredByLeanS0 = covered,
+                    WriteMethods = writeMethods
+                });
+            }
+        }
+    }
+
+    private static string ClassifyHeroControllerField(string key, FieldDefinition field, List<string> writeMethods)
+    {
+        if (LeanS0GateResetHeroFields.Contains(key)) return "CoveredByLeanS0Gate";
+        if (LeanS0SnapshotCarriedHeroFields.Contains(key)) return "CoveredByLeanS0Snapshot";
+        if (HeroTransitionOrRuntimeFields.Contains(key)) return "TransitionOrRuntimeState";
+        if (HeroClearedByEnterSceneFields.Contains(key)) return "ClearedByEnterScene";
+        if (HeroStructuralRefFields.Contains(key)) return "ReadOnlyOrStructural";
+
+        TypeDefinition? resolved = TryResolve(field.FieldType);
+        if (IsDelegateType(field.FieldType, resolved)) return "ReadOnlyOrStructural";
+
+        if (writeMethods.Count == 0) return "ReadOnlyOrStructural";
+        bool onlyInitWrites = writeMethods.All(w =>
+        {
+            int dot = w.IndexOf('.');
+            string mName = dot >= 0 ? w.Substring(dot + 1) : w;
+            return HeroInitOnlyWriteMethods.Contains(mName);
+        });
+        if (onlyInitWrites) return "ReadOnlyOrStructural";
+
+        return "UncoveredMutable";
     }
 
     private static void ScanDdolCalls(List<TypeDefinition> allTypes, List<DdolCallRecord> output)
@@ -1062,6 +1361,7 @@ internal static class Program
         int totalMonoBehaviours,
         List<RngCallerRecord> rngCallers,
         List<MutableStaticFieldRecord> mutableStaticFields,
+        List<HeroControllerFieldRecord> heroControllerFields,
         List<DdolCallRecord> ddolCalls,
         List<ComponentRiskRecord> componentRisks)
     {
@@ -1085,6 +1385,13 @@ internal static class Program
             StaticCovered = mutableStaticFields.Count(x => x.CoveredByLeanS0),
             StaticUncovered = mutableStaticFields.Count(x => !x.CoveredByLeanS0),
             StaticByCategory = mutableStaticFields
+                .GroupBy(x => x.Category)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Count()),
+            HeroFieldTotal = heroControllerFields.Count,
+            HeroFieldCovered = heroControllerFields.Count(x => x.CoveredByLeanS0),
+            HeroFieldUncoveredMutable = heroControllerFields.Count(x => x.Category == "UncoveredMutable"),
+            HeroFieldByCategory = heroControllerFields
                 .GroupBy(x => x.Category)
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Count()),
@@ -1119,6 +1426,7 @@ internal static class Program
         sb.AppendLine("| --- | ---: | ---: | ---: | --- |");
         sb.AppendLine($"| RNG 调用源 (`rngCallers`) | {s.RngTotal} | {s.RngCovered} | {s.RngUncovered} | UnityRandom={s.RngUnityCount}, SystemRandom={s.RngSystemCount}, MonoBehaviour={s.RngMonoBehaviourCount}, PlayMakerAction={s.RngPlayMakerActionCount}, Lifecycle={s.RngLifecycleCount} |");
         sb.AppendLine($"| 可变静态字段 (`mutableStaticFields`) | {s.StaticTotal} | {s.StaticCovered} | {s.StaticUncovered} | 仅 `Assembly-CSharp.dll`，已剔除 `<>c` 与 `__StaticArrayInitTypeSize` |");
+        sb.AppendLine($"| `HeroController` 实例字段 (`heroControllerFields`) | {s.HeroFieldTotal} | {s.HeroFieldCovered} | {s.HeroFieldUncoveredMutable} | 覆盖 `HeroController` 与 `HeroControllerStates` 全量实例字段；未覆盖仅统计 `UncoveredMutable` |");
         sb.AppendLine($"| `DontDestroyOnLoad` 调用点 (`ddolCalls`) | {s.DdolTotal} | {s.DdolCovered} | {s.DdolUncovered} | 仅 `Assembly-CSharp.dll` |");
         sb.AppendLine($"| 高风险 `MonoBehaviour` (`componentRisks`) | {s.ComponentRiskTotal} | {s.ComponentRiskCovered} | {s.ComponentRiskUncovered} | 共扫描 `MonoBehaviour`={s.TotalMonoBehaviours} |");
         sb.AppendLine();
@@ -1243,6 +1551,31 @@ internal static class Program
         }
         sb.AppendLine();
 
+        sb.AppendLine("## 6. `HeroController` 与 `HeroControllerStates` 实例字段完备审计");
+        sb.AppendLine();
+        foreach (KeyValuePair<string, int> kv in s.HeroFieldByCategory)
+        {
+            sb.AppendLine($"- `{kv.Key}`: {kv.Value}");
+        }
+        sb.AppendLine();
+        List<HeroControllerFieldRecord> uncoveredHeroFields = report.HeroControllerFields
+            .Where(x => x.Category == "UncoveredMutable")
+            .ToList();
+        if (uncoveredHeroFields.Count == 0)
+        {
+            sb.AppendLine("- **未覆盖可变实例字段 (`UncoveredMutable`)**: `0`（全部实例字段均已显式归类）");
+        }
+        else
+        {
+            sb.AppendLine("| DeclaringType | Field | FieldType | WriteMethods |");
+            sb.AppendLine("| --- | --- | --- | --- |");
+            foreach (HeroControllerFieldRecord hf in uncoveredHeroFields)
+            {
+                sb.AppendLine($"| `{hf.DeclaringType}` | `{hf.FieldName}` | `{hf.FieldType}` | {string.Join(", ", hf.WriteMethods.Select(w => $"`{w}`"))} |");
+            }
+        }
+        sb.AppendLine();
+
         return sb.ToString();
     }
 }
@@ -1255,6 +1588,7 @@ internal sealed class StaticAuditReport
     public AuditSummary Summary { get; set; } = new();
     public List<RngCallerRecord> RngCallers { get; set; } = new();
     public List<MutableStaticFieldRecord> MutableStaticFields { get; set; } = new();
+    public List<HeroControllerFieldRecord> HeroControllerFields { get; set; } = new();
     public List<DdolCallRecord> DdolCalls { get; set; } = new();
     public List<ComponentRiskRecord> ComponentRisks { get; set; } = new();
 }
@@ -1276,6 +1610,10 @@ internal sealed class AuditSummary
     public int StaticCovered { get; set; }
     public int StaticUncovered { get; set; }
     public Dictionary<string, int> StaticByCategory { get; set; } = new();
+    public int HeroFieldTotal { get; set; }
+    public int HeroFieldCovered { get; set; }
+    public int HeroFieldUncoveredMutable { get; set; }
+    public Dictionary<string, int> HeroFieldByCategory { get; set; } = new();
     public int DdolTotal { get; set; }
     public int DdolCovered { get; set; }
     public int DdolUncovered { get; set; }
@@ -1323,4 +1661,14 @@ internal sealed class ComponentRiskRecord
     public string SimpleName { get; set; } = string.Empty;
     public List<string> RiskTags { get; set; } = new();
     public bool CoveredByLeanS0 { get; set; }
+}
+
+internal sealed class HeroControllerFieldRecord
+{
+    public string DeclaringType { get; set; } = string.Empty;
+    public string FieldName { get; set; } = string.Empty;
+    public string FieldType { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public bool CoveredByLeanS0 { get; set; }
+    public List<string> WriteMethods { get; set; } = new();
 }
