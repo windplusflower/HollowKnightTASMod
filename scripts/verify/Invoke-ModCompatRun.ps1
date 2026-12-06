@@ -14,7 +14,7 @@ param(
 
     [string] $CacheDir = 'artifacts/mod-compat/cache',
 
-    [ValidateSet('All', 'Tas1', 'Tas2', 'Custom')]
+    [ValidateSet('All', 'Tas1', 'Tas2', 'Pantheon1', 'Custom')]
     [string] $Suite = 'Tas1',
 
     [string] $CustomPackage = '',
