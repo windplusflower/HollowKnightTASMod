@@ -74,6 +74,11 @@ namespace HollowKnightTAS.Companion.ViewModels
             () => !gridApplying && !quickSlotBusy && SelectedQuickSlot >= 0 && SelectedQuickSlot < 10
                 && selectedTimelineTree != freshTimeline && selectedTimelineNode?.Movie.Length > 0);
 
+        private TimelineNode ResolveLeafForNode(TimelineTree tree, int nodeId)
+            => selectedWorldline != null && tree.PathTo(selectedWorldline.Id).Any(n => n.Id == nodeId)
+                ? selectedWorldline
+                : tree.Leaves.Last(l => tree.PathTo(l.Id).Any(p => p.Id == nodeId));
+
         private void BindSelectedTimelineQuickSlot()
         {
             try
@@ -85,13 +90,33 @@ namespace HollowKnightTAS.Companion.ViewModels
             catch (Exception ex) { QuickSlotStatus = "绑定失败：" + ex.Message; }
         }
 
+        public bool CanBindTimelineQuickSlotForNode(int nodeId)
+            => !gridApplying && !quickSlotBusy && SelectedQuickSlot >= 0 && SelectedQuickSlot < 10
+               && selectedTimelineTree != null && selectedTimelineTree != freshTimeline
+               && selectedTimelineTree.Nodes.FirstOrDefault(n => n.Id == nodeId)?.Movie.Length > 0;
+
+        public void BindTimelineQuickSlotForNode(int nodeId)
+        {
+            try
+            {
+                if (!CanBindTimelineQuickSlotForNode(nodeId)) return;
+                var tree = selectedTimelineTree!;
+                var node = tree.Nodes.Single(n => n.Id == nodeId);
+                var leaf = ResolveLeafForNode(tree, nodeId);
+                BindTimelineSlot(SelectedQuickSlot, node.Id, leaf.Id);
+                QuickSlotStatus = $"F{SelectedQuickSlot + 1} 已绑定世界线 {leaf.Id} · {node.Label}。";
+            }
+            catch (Exception ex) { QuickSlotStatus = "绑定失败：" + ex.Message; }
+        }
+
         private void BindTimelineSlot(int slot)
+            => BindTimelineSlot(slot, selectedTimelineNode!.Id, selectedWorldline!.Id);
+
+        private void BindTimelineSlot(int slot, int nodeId, int leafId)
         {
             var treeId = selectedTimelineTree!.Id;
-            var nodeId = selectedTimelineNode!.Id;
-            var leafId = selectedWorldline!.Id;
             worldlines!.Update(library => library.QuickSlots[slot] = $"{treeId}:{nodeId}:{leafId}");
-            RefreshWorldlines(treeId, leafId, nodeId);
+            RefreshWorldlines(treeId, selectedWorldline?.Id ?? leafId, selectedTimelineNode?.Id ?? nodeId);
         }
         public void InitializeWorldlines()
         {
@@ -268,6 +293,23 @@ namespace HollowKnightTAS.Companion.ViewModels
         private TimelineNode? FindTimelineFrame(long frame)
             => WorldlinePath.LastOrDefault(n => n.Frame == frame && n.Movie.Length != 0);
 
+        public bool CanRestoreTimelineNode(int nodeId)
+            => !gridApplying && selectedTimelineTree != null && selectedTimelineTree != freshTimeline
+               && fullRunMovies?.IsPending == true && selectedTimelineTree.Nodes.Any(n => n.Id == nodeId);
+
+        public async Task RestoreTimelineNodeAsync(int nodeId)
+        {
+            if (!CanRestoreTimelineNode(nodeId)) return;
+            var tree = selectedTimelineTree!;
+            var node = tree.Nodes.FirstOrDefault(n => n.Id == nodeId);
+            if (node == null) return;
+            var leaf = ResolveLeafForNode(tree, nodeId);
+            SetGridApplying(true);
+            try { await RestoreTimelineCoreAsync(tree, leaf, node); }
+            catch (Exception ex) { TimelineTreeStatus = Status = ex.Message; }
+            finally { SetGridApplying(false); }
+        }
+
         private async Task RestoreTimelineSelectionAsync()
         {
             if (gridApplying || selectedTimelineTree == null || selectedTimelineNode == null || selectedWorldline == null) return;
@@ -309,6 +351,17 @@ namespace HollowKnightTAS.Companion.ViewModels
                 ? $"世界线 {leaf.Id} · 已通过场景检查点快速恢复 {node.Label}（K={available.ResumeMovieFrame}）。"
                 : $"世界线 {leaf.Id} · 已恢复 {node.Label}。";
         }
+        public bool CanDeleteTimelineNode(int nodeId)
+            => !gridApplying && selectedTimelineTree != null && selectedTimelineTree != freshTimeline
+               && selectedTimelineTree.Nodes.Any(n => n.Id == nodeId);
+
+        public void DeleteTimelineNode(int nodeId)
+        {
+            if (!CanDeleteTimelineNode(nodeId)) return;
+            try { DeleteTimelineNodeCore(nodeId, requireConfirmation: true); }
+            catch (Exception ex) { TimelineTreeStatus = ex.Message; }
+        }
+
         private void DeleteTimelineSelection()
         {
             if (gridApplying || selectedTimelineTree == null || selectedTimelineNode == null) return;
@@ -320,7 +373,18 @@ namespace HollowKnightTAS.Companion.ViewModels
         {
             if (selectedTimelineTree == null || selectedTimelineNode == null)
                 throw new InvalidOperationException("请先选择时间线节点。");
-            var tree = selectedTimelineTree; var node = selectedTimelineNode;
+            return DeleteTimelineNodeCore(selectedTimelineNode.Id, requireConfirmation);
+        }
+
+        private (int RemovedNodes, int PrunedCheckpoints) DeleteTimelineNodeCore(int nodeId, bool requireConfirmation)
+        {
+            if (selectedTimelineTree == null)
+                throw new InvalidOperationException("请先选择时间线节点。");
+            var tree = selectedTimelineTree;
+            var node = tree.Nodes.FirstOrDefault(n => n.Id == nodeId)
+                ?? throw new InvalidOperationException("找不到指定的时间线节点：" + nodeId);
+            var previousLeafId = selectedWorldline?.Id;
+            var previousNodeId = selectedTimelineNode?.Id;
             var count = tree.Subtree(node.Id).Count - (node.Id == 0 ? 1 : 0);
             if (requireConfirmation && MessageBox.Show(UiText.T($"删除 {node.Label} 及其子树？将移除 {count} 个存档节点。此操作不可撤销。\n第 0 帧起点会保留；当前游戏和输入草稿不会改变。"),
                     UiText.T("删除时间线子树"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -347,10 +411,19 @@ namespace HollowKnightTAS.Companion.ViewModels
             {
                 try { SceneCheckpoints.DeleteBranch(tree.Id, FormatBranchId(removedId)); } catch { }
             }
-            if (activeDraftTree == tree.Id)
+            if (videoRangeTreeId == tree.Id)
             {
-                if (activeDraftTip is int tip && removedIds.Contains(tip))
-                    activeDraftTip = null;
+                if (videoStartNodeId is int vs && (node.Id == 0 || removedIds.Contains(vs)))
+                    videoStartNodeId = null;
+                if (videoEndNodeId is int ve && (node.Id == 0 || removedIds.Contains(ve)))
+                    videoEndNodeId = null;
+                if (videoStartNodeId == null && videoEndNodeId == null)
+                    videoRangeTreeId = null;
+            }
+            if (activeDraftTree == tree.Id
+                && (node.Id == 0 || (activeDraftTip is int tip && removedIds.Contains(tip))))
+            {
+                activeDraftTip = null;
                 lastSavedBranchMovie = null;
                 lastSavedBranchNative = -1;
             }
@@ -363,7 +436,19 @@ namespace HollowKnightTAS.Companion.ViewModels
             }
             else
             {
-                RefreshWorldlines(tree.Id);
+                var updatedTree = worldlines.Library.Trees.FirstOrDefault(t => t.Id == tree.Id);
+                if (updatedTree != null && previousLeafId is int prevLeaf
+                    && !removedIds.Contains(prevLeaf)
+                    && updatedTree.Leaves.Any(l => l.Id == prevLeaf))
+                {
+                    var preservedNodeId = previousNodeId is int prevNode && !removedIds.Contains(prevNode)
+                        ? prevNode : prevLeaf;
+                    RefreshWorldlines(tree.Id, prevLeaf, preservedNodeId);
+                }
+                else
+                {
+                    RefreshWorldlines(tree.Id);
+                }
             }
             TimelineTreeStatus = $"已删除 {count} 个存档节点；其他世界线保留。";
             return (count, prunedCheckpoints.Count);

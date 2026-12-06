@@ -33,6 +33,56 @@ namespace HollowKnightTAS.Companion.Controls
             };
             Loaded += (_, _) => { vm?.InitializeWorldlines(); Schedule(); };
         }
+        internal static ContextMenu CreateNodeContextMenu(MainViewModel viewModel, int nodeId)
+        {
+            var menu = new ContextMenu();
+            var restore = new MenuItem();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(restore, "HktasStudio.TimelineNodeContext.Restore");
+            restore.Click += async (_, _) => await viewModel.RestoreTimelineNodeAsync(nodeId);
+
+            var markStart = new MenuItem();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(markStart, "HktasStudio.TimelineNodeContext.MarkVideoStart");
+            markStart.Click += (_, _) => viewModel.MarkVideoPointForNode(nodeId, true);
+
+            var markEnd = new MenuItem();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(markEnd, "HktasStudio.TimelineNodeContext.MarkVideoEnd");
+            markEnd.Click += (_, _) => viewModel.MarkVideoPointForNode(nodeId, false);
+
+            var bindSlot = new MenuItem();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(bindSlot, "HktasStudio.TimelineNodeContext.BindQuickSlot");
+            bindSlot.Click += (_, _) => viewModel.BindTimelineQuickSlotForNode(nodeId);
+
+            var delete = new MenuItem();
+            System.Windows.Automation.AutomationProperties.SetAutomationId(delete, "HktasStudio.TimelineNodeContext.Delete");
+            delete.Click += (_, _) => viewModel.DeleteTimelineNode(nodeId);
+
+            void RefreshMenu()
+            {
+                restore.Header = UiText.Current["t43"];
+                restore.IsEnabled = viewModel.CanRestoreTimelineNode(nodeId);
+                markStart.Header = UiText.Current["videoRangeMarkStart"];
+                markStart.IsEnabled = viewModel.CanMarkVideoPointForNode(nodeId);
+                markEnd.Header = UiText.Current["videoRangeMarkEnd"];
+                markEnd.IsEnabled = viewModel.CanMarkVideoPointForNode(nodeId);
+                bindSlot.Header = UiText.Current["t45"];
+                bindSlot.IsEnabled = viewModel.CanBindTimelineQuickSlotForNode(nodeId);
+                delete.Header = UiText.Current["t44"];
+                delete.IsEnabled = viewModel.CanDeleteTimelineNode(nodeId);
+            }
+
+            RefreshMenu();
+            menu.Opened += (_, _) => RefreshMenu();
+
+            menu.Items.Add(restore);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(markStart);
+            menu.Items.Add(markEnd);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(bindSlot);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(delete);
+            return menu;
+        }
         private void LanguageChanged(object? sender, PropertyChangedEventArgs e) => Schedule();
         private void Changed(object? sender, PropertyChangedEventArgs e)
         {
@@ -124,6 +174,7 @@ namespace HollowKnightTAS.Companion.Controls
                 };
                 System.Windows.Automation.AutomationProperties.SetAutomationId(button, "HktasStudio.TimelineNode." + node.Id);
                 System.Windows.Automation.AutomationProperties.SetName(button, nodeText + (endpointLabels.Count > 0 ? " · " + string.Join(" / ", endpointLabels) : string.Empty));
+                button.ContextMenu = CreateNodeContextMenu(vm, node.Id);
                 button.Click += (_, _) => vm.SelectTimelineNode(node.Id);
                 Canvas.SetLeft(button, positions[node.Id]); Canvas.SetTop(button, 24 + depth[node.Id] * rowPitch);
                 canvas.Children.Add(button);

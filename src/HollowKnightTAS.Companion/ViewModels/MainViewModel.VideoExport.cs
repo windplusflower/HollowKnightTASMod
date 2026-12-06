@@ -48,16 +48,25 @@ namespace HollowKnightTAS.Companion.ViewModels
             () => ExportStudioVideoAsync(true), () => CanStartStudioVideo() && VideoStartNodeId != null && VideoEndNodeId != null);
 
         private bool CanMarkVideoPoint() => !gridApplying && !videoExportBusy && selectedTimelineNode != null;
+        public bool CanMarkVideoPointForNode(int nodeId)
+            => !gridApplying && !videoExportBusy
+               && selectedTimelineTree != null
+               && selectedTimelineTree.Nodes.Any(n => n.Id == nodeId);
         private bool CanStartStudioVideo() => !gridApplying && !videoExportBusy
             && string.IsNullOrEmpty(videoExportOperationId)
             && fullRunMovies?.IsPending == true && restartProtectedGame != null
             && (startupBoot?.FullRunFaultCode ?? 0) == 0;
         private void MarkVideoPoint(bool start)
         {
-            if (!CanMarkVideoPoint()) return;
+            if (selectedTimelineNode == null) return;
+            MarkVideoPointForNode(selectedTimelineNode.Id, start);
+        }
+        public void MarkVideoPointForNode(int nodeId, bool start)
+        {
+            if (!CanMarkVideoPointForNode(nodeId)) return;
             if (videoRangeTreeId != selectedTimelineTree!.Id)
             { videoStartNodeId = videoEndNodeId = null; videoRangeTreeId = selectedTimelineTree.Id; }
-            if (start) videoStartNodeId = selectedTimelineNode!.Id; else videoEndNodeId = selectedTimelineNode!.Id;
+            if (start) videoStartNodeId = nodeId; else videoEndNodeId = nodeId;
             if (videoStartNodeId != null && videoEndNodeId != null)
             {
                 try

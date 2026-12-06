@@ -640,12 +640,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                         if (selectedTimelineTree == null || selectedTimelineTree == freshTimeline)
                             throw new InvalidOperationException("当前没有可删除节点的时间线。");
                         var nodeId = int.Parse(command.Arguments["nodeId"], CultureInfo.InvariantCulture);
-                        var node = selectedTimelineTree.Nodes.FirstOrDefault(n => n.Id == nodeId)
-                            ?? throw new InvalidOperationException("找不到指定的时间线节点：" + nodeId);
-                        if (selectedWorldline == null || !selectedTimelineTree.PathTo(selectedWorldline.Id).Any(n => n.Id == nodeId))
-                            selectedWorldline = selectedTimelineTree.Leaves.Last(l => selectedTimelineTree.PathTo(l.Id).Any(p => p.Id == nodeId));
-                        selectedTimelineNode = node;
-                        var (removedNodes, prunedCheckpoints) = DeleteTimelineSelectionCore(requireConfirmation: false);
+                        var (removedNodes, prunedCheckpoints) = DeleteTimelineNodeCore(nodeId, requireConfirmation: false);
                         return StudioResult(command, true, "Ok", TimelineTreeStatus, new Dictionary<string, string>(StringComparer.Ordinal)
                         {
                             ["removedNodes"] = removedNodes.ToString(CultureInfo.InvariantCulture),

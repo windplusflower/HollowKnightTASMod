@@ -227,7 +227,7 @@
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="{ui:Text t48}" FontWeight="Bold" Margin="0,0,0,8" />
               <TextBlock DockPanel.Dock="Bottom" Text="{ui:TextBinding TimelineNodeDetail}" Margin="0,4,0,0" MaxHeight="36" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{ui:TextBinding TimelineNodeDetail}" />
-              <ListBox ItemsSource="{Binding WorldlinePath}" SelectedItem="{Binding SelectedTimelineNode}" ><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{ui:TextBinding Label}" /></DataTemplate></ListBox.ItemTemplate></ListBox>
+              <ListBox ItemsSource="{Binding WorldlinePath}" SelectedItem="{Binding SelectedTimelineNode}" PreviewMouseRightButtonDown="OnWorldlinePathRightClick"><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{ui:TextBinding Label}" /></DataTemplate></ListBox.ItemTemplate></ListBox>
             </DockPanel>
           </Border>
           <controls:TimelineGraph ToolTip="{ui:Text t47}" AutomationProperties.AutomationId="HktasStudio.TimelineGraph" />

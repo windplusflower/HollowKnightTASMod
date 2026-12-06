@@ -546,6 +546,16 @@ namespace HollowKnightTAS.Companion
             e.Handled = true;
         }
 
+        private void OnWorldlinePathRightClick(object sender, MouseButtonEventArgs e)
+        {
+            var item = Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            if (item?.DataContext is not TimelineNode node || DataContext is not MainViewModel vm) return;
+            var menu = Controls.TimelineGraph.CreateNodeContextMenu(vm, node.Id);
+            menu.PlacementTarget = item;
+            menu.IsOpen = true;
+            e.Handled = true;
+        }
+
         private void OnDefaultFrameRate(object sender, RoutedEventArgs e) => EditFrameRate(false);
         private void EditFrameRate(bool selection)
         {
