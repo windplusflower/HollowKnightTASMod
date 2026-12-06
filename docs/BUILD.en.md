@@ -13,7 +13,7 @@ Install the .NET 8 SDK, .NET Framework 4.7.2 targeting assemblies, PowerShell 7.
 | `src` | Runtime, Core, Companion, CLI, AgentBridge, automation SDK and build tools |
 | `native` | Native frame control, startup gate and save-write protection |
 | `tests` | Unit, protocol and WPF interface tests |
-| `fixtures` | Reusable test inputs and fixtures |
+| `fixtures` | Reusable test inputs, fixtures and live-game S0 acceptance sequences (`acceptance-tas/`) |
 | `scripts` | Build, packaging, verification scripts and harnesses (`verify/`, `harnesses/`) |
 | `packaging` | Companion build inputs and generated directories |
 
@@ -54,6 +54,14 @@ dotnet test tests/HollowKnightTAS.Companion.Tests/HollowKnightTAS.Companion.Test
 ```
 
 WPF tests require Windows and should run in a separate test process. Compilation and offline tests do not establish in-game replay results for a particular game, Mod and save combination. Validate replay using the same build and matching environment.
+
+Only when a task is completely finished and ready for final live-game acceptance (do NOT run during routine development or regular regression checks), run the two-sequence S0 full-run vs. manual-restore consistency suite (checked-in packages in `fixtures/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack` and `fixtures/acceptance-tas/pantheon1-hitless.hktaspack`):
+
+```powershell
+pwsh -NoProfile -File scripts/verify/Invoke-S0AcceptanceSuite.ps1
+```
+
+Note: a failure in live-game acceptance does not automatically mean a code bug; preserve `artifacts/acceptance/s0-acceptance-*/summary.md` and report the exact divergence for user decision.
 
 ## Sign the companion bundle
 

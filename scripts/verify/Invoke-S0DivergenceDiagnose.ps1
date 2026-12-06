@@ -99,7 +99,7 @@ if (-not $pkgPath) {
     }
 }
 if (-not $pkgPath -and $suiteKey) {
-    $fallbackPkg = Join-Path $repo (".local/acceptance-tas/$suiteKey.hktaspack")
+    $fallbackPkg = Join-Path $repo ("fixtures/acceptance-tas/$suiteKey.hktaspack")
     if (Test-Path -LiteralPath $fallbackPkg -PathType Leaf) {
         $pkgPath = $fallbackPkg
     }

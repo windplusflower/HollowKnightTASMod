@@ -17,7 +17,7 @@ The complete release includes FFmpeg; exporting an MP4 only requires choosing an
 | `tests/` | Unit, protocol, and WPF UI test suites (`Core.Tests` / `Companion.Tests` / `AgentBridge.Tests` + `native/` C harnesses) |
 | `scripts/` | Top-level build & package scripts; `verify/` preflight & Lean S0 checks; `harnesses/` host apps |
 | `docs/` | Player manuals, AI control guides, build guides, and helper Mod compatibility list |
-| `fixtures/` | Minimal reusable inputs and test fixtures |
+| `fixtures/` | Minimal unit-test fixtures and checked-in live-game S0 acceptance sequences (`acceptance-tas/`) |
 | `packaging/` | Native build whitelist (`native-build-whitelist-v1.json`); build outputs go to git-ignored `publish/` and `staging/` |
 | `third_party/` | Third-party license texts embedded into `Core` |
 

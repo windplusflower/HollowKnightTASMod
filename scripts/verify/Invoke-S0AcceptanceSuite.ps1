@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Final S0 full-run vs. per-S0 manual-restore live-game acceptance suite (Tas1 & Tas2).
+    Final S0 full-run vs. per-S0 manual-restore live-game acceptance suite (Tas2 & Pantheon1).
 
 .DESCRIPTION
     Do NOT run during routine development or regular regression checks.
@@ -10,10 +10,9 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Tas1', 'Tas2', 'Pantheon1', 'Custom')]
+    [ValidateSet('All', 'Tas2', 'Pantheon1', 'Custom')]
     [string] $Suite = 'All',
     [int] $Seed = 0,
-    [string] $Tas1Path = '',
     [string] $Tas2Path = '',
     [string] $Pantheon1Path = '',
     [string] $CustomPackage = '',
@@ -43,14 +42,10 @@ if ($lingering.Count -gt 0) {
     throw "Preflight failed: lingering game or Studio processes found: $(($lingering | Select-Object -ExpandProperty ProcessName) -join ', ')"
 }
 
-$resolvedTas1 = Resolve-PathWithEnvFallback -ExplicitPath $Tas1Path -EnvVarName 'HKTAS_ACCEPTANCE_TAS1' -DefaultPath (Join-Path $repo '.local/acceptance-tas/tas1_pantheon1_3bosses.hktaspack')
-$resolvedTas2 = Resolve-PathWithEnvFallback -ExplicitPath $Tas2Path -EnvVarName 'HKTAS_ACCEPTANCE_TAS2' -DefaultPath (Join-Path $repo '.local/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack')
-$resolvedPantheon1 = Resolve-PathWithEnvFallback -ExplicitPath $Pantheon1Path -EnvVarName 'HKTAS_ACCEPTANCE_PANTHEON1' -DefaultPath (Join-Path $repo '.local/acceptance-tas/pantheon1-hitless.hktaspack')
+$resolvedTas2 = Resolve-PathWithEnvFallback -ExplicitPath $Tas2Path -EnvVarName 'HKTAS_ACCEPTANCE_TAS2' -DefaultPath (Join-Path $repo 'fixtures/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack')
+$resolvedPantheon1 = Resolve-PathWithEnvFallback -ExplicitPath $Pantheon1Path -EnvVarName 'HKTAS_ACCEPTANCE_PANTHEON1' -DefaultPath (Join-Path $repo 'fixtures/acceptance-tas/pantheon1-hitless.hktaspack')
 
 $selectedSuites = [Collections.Generic.List[hashtable]]::new()
-if ($Suite -in @('All', 'Tas1')) {
-    $selectedSuites.Add(@{ key = 'tas1_pantheon1_3bosses'; path = $resolvedTas1 })
-}
 if ($Suite -in @('All', 'Tas2')) {
     $selectedSuites.Add(@{ key = 'tas2_newsave_dirtmouth_bench'; path = $resolvedTas2 })
 }

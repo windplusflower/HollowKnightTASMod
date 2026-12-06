@@ -17,7 +17,7 @@ Studio 支持从启动起点录制和回放、逐帧输入编辑、时间线分�
 | `tests/` | 单元测试、协议与 WPF 界面测试（`Core.Tests` / `Companion.Tests` / `AgentBridge.Tests` + `native/` 离线 C 测试） |
 | `scripts/` | 顶层构建与打包脚本，`verify/` 预检与 Lean S0 验收，`harnesses/` 测试宿主 |
 | `docs/` | 玩家手册、AI 控制指南、构建指南与辅助 Mod 兼容清单 |
-| `fixtures/` | 单元测试使用的最小可复用输入与验证夹具 |
+| `fixtures/` | 单元测试最小夹具与随仓库分发的实机 S0 验收序列（`acceptance-tas/`） |
 | `packaging/` | 配套包原生构建白名单（`native-build-whitelist-v1.json`）；构建产物生成至被忽略的 `publish/` 与 `staging/` |
 | `third_party/` | 第三方许可文件（内嵌至 `Core`） |
 

@@ -13,7 +13,7 @@
 | `src` | Runtime、Core、Companion、CLI、AgentBridge、自动化 SDK 和构建工具 |
 | `native` | 原生帧控制、启动门闩和存档写入保护 |
 | `tests` | 单元测试、协议测试和 WPF 界面检查 |
-| `fixtures` | 可复用测试输入与夹具 |
+| `fixtures` | 可复用测试输入、夹具与实机 S0 验收序列（`acceptance-tas/`） |
 | `scripts` | 构建、打包、验证脚本与测试夹具宿主（`verify/`、`harnesses/`） |
 | `packaging` | 配套包构建输入及生成目录 |
 
@@ -55,7 +55,7 @@ dotnet test tests/HollowKnightTAS.Companion.Tests/HollowKnightTAS.Companion.Test
 
 WPF 测试需要 Windows，界面测试宜独立进程运行。编译和离线测试不证明具体游戏、Mod、存档组合的实机回放结果；回放验证使用同一构建和匹配环境。
 
-仅在任务完整完成做最终实机验收时（平时开发与常规回归不要运行），可执行双序列 S0 自动播放 vs 手动回档一致性验收：
+仅在任务完整完成做最终实机验收时（平时开发与常规回归不要运行），可执行双序列 S0 自动播放 vs 手动回档一致性验收（默认序列位于 `fixtures/acceptance-tas/tas2_newsave_dirtmouth_bench.hktaspack` 与 `fixtures/acceptance-tas/pantheon1-hitless.hktaspack`）：
 
 ```powershell
 pwsh -NoProfile -File scripts/verify/Invoke-S0AcceptanceSuite.ps1
