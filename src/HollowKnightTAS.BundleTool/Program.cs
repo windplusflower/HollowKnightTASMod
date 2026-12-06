@@ -151,7 +151,7 @@ namespace HollowKnightTAS.BundleTool
             var unsigned = new CompanionBundleManifest(
                 1,
                 CompanionManifestCodec.Product,
-                "1.1.4",
+                "1.2.5",
                 "win-x64",
                 1,
                 1,

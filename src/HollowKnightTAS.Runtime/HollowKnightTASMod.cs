@@ -22,7 +22,7 @@ namespace HollowKnightTAS.Runtime
         IGlobalSettings<TasGlobalSettings>,
         ICustomMenuMod
     {
-        public const string Version = "1.1.4";
+        public const string Version = "1.2.5";
 
         private TasGlobalSettings? settings;
         private TasRuntimeHost? runtimeHost;
