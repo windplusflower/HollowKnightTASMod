@@ -12,8 +12,8 @@ namespace HollowKnightTAS.Core.Media
             if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
             if (fpsNumerator <= 0) throw new ArgumentOutOfRangeException(nameof(fpsNumerator));
             if (fpsDenominator <= 0) throw new ArgumentOutOfRangeException(nameof(fpsDenominator));
-            if ((long)fpsNumerator < fpsDenominator || (long)fpsNumerator > 1000L * fpsDenominator)
-                throw new ArgumentOutOfRangeException(nameof(fpsNumerator), "Frame rate must be between 1 and 1000 fps.");
+            if ((long)fpsNumerator < fpsDenominator || (long)fpsNumerator > 100000L * fpsDenominator)
+                throw new ArgumentOutOfRangeException(nameof(fpsNumerator), "Frame rate must be between 1 and 100000 fps.");
             if (sampleRate < 8000 || sampleRate > 192000)
                 throw new ArgumentOutOfRangeException(nameof(sampleRate));
             if (channels != 1 && channels != 2) throw new ArgumentOutOfRangeException(nameof(channels));

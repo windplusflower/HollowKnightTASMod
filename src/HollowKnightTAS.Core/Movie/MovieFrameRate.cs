@@ -7,8 +7,11 @@ namespace HollowKnightTAS.Core.Movie
     // the reduced integer ratio. Never round unsupported precision silently.
     public static class MovieFrameRate
     {
+        public const int MaxFramesPerSecond = 100000;
         public const int Scale = 1000000;
-        public static bool IsValid(decimal value) => value >= 1 && value <= 1000
+        public const long MaxNumerator = (long)MaxFramesPerSecond * Scale;
+
+        public static bool IsValid(decimal value) => value >= 1 && value <= MaxFramesPerSecond
             && decimal.Truncate(value * Scale) == value * Scale;
 
         public static bool TryParse(string text, out decimal value)
@@ -25,25 +28,25 @@ namespace HollowKnightTAS.Core.Movie
         public static decimal Parse(string text)
         {
             if (!TryParse(text, out var value))
-                throw new FormatException("FPS 必须在 1–1000 之间，最多 6 位小数。");
+                throw new FormatException("FPS 必须在 1–100000 之间，最多 6 位小数。");
             return value;
         }
 
-        public static void ToRatio(decimal value, out int numerator, out int denominator)
+        public static void ToRatio(decimal value, out long numerator, out int denominator)
         {
             if (!IsValid(value)) throw new ArgumentOutOfRangeException(nameof(value));
-            numerator = (int)(value * Scale);
-            denominator = Scale;
+            numerator = (long)(value * Scale);
+            long denom = Scale;
             var a = numerator;
-            var b = denominator;
+            var b = denom;
             while (b != 0) { var r = a % b; a = b; b = r; }
             numerator /= a;
-            denominator /= a;
+            denominator = (int)(denom / a);
         }
 
-        public static decimal FromRatio(int numerator, int denominator)
+        public static decimal FromRatio(long numerator, int denominator)
         {
-            if (numerator <= 0 || numerator > 1000 * Scale || denominator <= 0 || denominator > Scale)
+            if (numerator <= 0 || numerator > MaxNumerator || denominator <= 0 || denominator > Scale)
                 throw new ArgumentOutOfRangeException(nameof(numerator));
             var value = (decimal)numerator / denominator;
             if (!IsValid(value) || value * denominator != numerator)

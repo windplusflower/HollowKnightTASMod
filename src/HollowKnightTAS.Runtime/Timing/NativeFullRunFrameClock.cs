@@ -21,7 +21,7 @@ namespace HollowKnightTAS.Runtime.Timing
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int NativeFault(int code);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate int NativeFrameRate(int numerator, int denominator);
+        private delegate int NativeFrameRate(long numerator, int denominator);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int NativeCopyHash([Out] byte[] output, uint capacity);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -124,7 +124,7 @@ namespace HollowKnightTAS.Runtime.Timing
                 Load<NativeInt>("HktasClockBridge_FinishFullRun"),
                 Load<NativeFault>("HktasClockBridge_FaultFullRun"),
                 Load<NativeCopyHash>("HktasClockBridge_CopyFullRunDescriptorHash"));
-            clock.setFrameRate = Load<NativeFrameRate>("HktasClockBridge_SetFullRunFrameRateRatio");
+            clock.setFrameRate = Load<NativeFrameRate>("HktasClockBridge_SetFullRunFrameRateRatio64");
             clock.setObservationCallback = Load<NativeSetCallback>("HktasClockBridge_SetObservationCallback");
             clock.requestObservation = Load<NativeInt>("HktasClockBridge_RequestObservation");
             clock.stepTicks = Load<NativeFrame>("HktasClockBridge_GetDeterministicClockStepTicks");

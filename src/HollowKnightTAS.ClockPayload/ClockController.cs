@@ -512,7 +512,7 @@ namespace HollowKnightTAS.ClockPayload
                 (int)Math.Round(
                     1d / fixedDeltaTime,
                     MidpointRounding.AwayFromZero));
-            if (targetFrameRate <= 0 || targetFrameRate > 1000)
+            if (targetFrameRate <= 0 || targetFrameRate > 100000)
             {
                 return;
             }

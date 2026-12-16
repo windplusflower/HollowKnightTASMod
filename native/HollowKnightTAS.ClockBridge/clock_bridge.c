@@ -53,8 +53,8 @@ static LONGLONG g_deterministic_clock_step_ticks;
 #include "fractional_frame_clock.h"
 static hktas_fractional_clock g_fractional_clock;
 static BOOL g_fractional_clock_configured;
-static LONG g_fractional_rate_numerator;
-static LONG g_fractional_rate_denominator;
+static int64_t g_fractional_rate_numerator;
+static int32_t g_fractional_rate_denominator;
 static LONG g_deterministic_clock_last_advance_sequence;
 static volatile LONG g_deterministic_clock_frame_advance_count;
 static BOOL g_query_performance_counter_hook_installed;
@@ -1486,13 +1486,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
     return TRUE;
 }
 
-static LONG hktas_writer_SetFullRunFrameRateRatio(LONG numerator, LONG denominator);
-__declspec(dllexport) LONG __cdecl HktasClockBridge_SetFullRunFrameRateRatio(LONG numerator, LONG denominator)
+static LONG hktas_writer_SetFullRunFrameRateRatio64(int64_t numerator, int32_t denominator);
+__declspec(dllexport) LONG __cdecl HktasClockBridge_SetFullRunFrameRateRatio64(int64_t numerator, int32_t denominator)
 {
     if (!hktas_enter_clock_writer()) return 0;
-    LONG result = hktas_writer_SetFullRunFrameRateRatio(numerator, denominator); hktas_leave_clock_writer(); return result;
+    LONG result = hktas_writer_SetFullRunFrameRateRatio64(numerator, denominator); hktas_leave_clock_writer(); return result;
 }
-static LONG hktas_writer_SetFullRunFrameRateRatio(LONG numerator, LONG denominator)
+static LONG hktas_writer_SetFullRunFrameRateRatio64(int64_t numerator, int32_t denominator)
 {
     AcquireSRWLockExclusive(&g_clock_lock);
     if (!g_deterministic_clock_enabled || !hktas_fractional_configure(
@@ -1509,7 +1509,12 @@ static LONG hktas_writer_SetFullRunFrameRateRatio(LONG numerator, LONG denominat
     return 1;
 }
 
+__declspec(dllexport) LONG __cdecl HktasClockBridge_SetFullRunFrameRateRatio(LONG numerator, LONG denominator)
+{
+    return HktasClockBridge_SetFullRunFrameRateRatio64((int64_t)numerator, (int32_t)denominator);
+}
+
 __declspec(dllexport) LONG __cdecl HktasClockBridge_SetFullRunFrameRate(LONG fps)
 {
-    return HktasClockBridge_SetFullRunFrameRateRatio(fps, 1);
+    return HktasClockBridge_SetFullRunFrameRateRatio64((int64_t)fps, 1);
 }

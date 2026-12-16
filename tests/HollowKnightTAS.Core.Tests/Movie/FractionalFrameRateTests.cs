@@ -34,11 +34,17 @@ namespace HollowKnightTAS.Core.Tests.Movie
                     Assert.AreEqual(99999, n); Assert.AreEqual(1000, d);
                     Assert.AreEqual(fps, MovieFrameRate.FromRatio(n, d));
                 }
-                foreach (var text in new[] { "0.999999", "1000.000001", "99,999", "1e2", "NaN", "1.0000001",
+                foreach (var text in new[] { "0.999999", "100000.000001", "100001", "99,999", "1e2", "NaN", "1.0000001",
                     "99.999000000000000000000000000000000001", "", "-1" })
                     Assert.IsFalse(MovieFrameRate.TryParse(text, out _), text);
                 Assert.AreEqual(1.000001m, MovieFrameRate.Parse("1.000001"));
                 Assert.AreEqual(1000m, MovieFrameRate.Parse("1000"));
+                Assert.AreEqual(100000m, MovieFrameRate.Parse("100000"));
+                var hi = MovieFrameRate.Parse("99999.999999");
+                Assert.AreEqual(99999.999999m, hi);
+                MovieFrameRate.ToRatio(hi, out var hiNum, out var hiDen);
+                Assert.AreEqual(99999999999L, hiNum); Assert.AreEqual(1000000, hiDen);
+                Assert.AreEqual(hi, MovieFrameRate.FromRatio(hiNum, hiDen));
             }
             finally { CultureInfo.CurrentCulture = old; }
         }
@@ -52,14 +58,18 @@ namespace HollowKnightTAS.Core.Tests.Movie
             StringAssert.Contains(old, "{\"repeatCount\":1,\"fps\":59,\"samples\":[]}");
             Assert.IsFalse(old.Contains("fpsDenominator"));
             Assert.AreEqual(old, codec.WriteCanonical(codec.Parse(new StringReader(old), "old").Document!));
-            var text = codec.WriteCanonical(Movie(Run(99.999m), Run(99.999000m), Run(1.000001m), Run(999.999999m)));
+            var text = codec.WriteCanonical(Movie(Run(99.999m), Run(99.999000m), Run(1.000001m), Run(999.999999m), Run(100000m), Run(99999.999999m)));
             StringAssert.Contains(text, "\"repeatCount\":2,\"fps\":99999,\"fpsDenominator\":1000");
+            StringAssert.Contains(text, "\"repeatCount\":1,\"fps\":100000,\"samples\":[]");
+            StringAssert.Contains(text, "\"repeatCount\":1,\"fps\":99999999999,\"fpsDenominator\":1000000");
             var parsed = codec.Parse(new StringReader(text), "fractional");
             Assert.IsTrue(parsed.Success);
             Assert.AreEqual(99.999m, parsed.Document!.Runs[0].FramesPerSecond);
+            Assert.AreEqual(100000m, parsed.Document.Runs[3].FramesPerSecond);
+            Assert.AreEqual(99999.999999m, parsed.Document.Runs[4].FramesPerSecond);
             Assert.AreEqual(text, codec.WriteCanonical(parsed.Document));
-            foreach (var fields in new[] { "\"fps\":99999", "\"fpsDenominator\":1000", "\"fps\":1,\"fpsDenominator\":0",
-                "\"fps\":4,\"fpsDenominator\":3", "\"fps\":1000001,\"fpsDenominator\":1000" })
+            foreach (var fields in new[] { "\"fps\":100001", "\"fpsDenominator\":1000", "\"fps\":1,\"fpsDenominator\":0",
+                "\"fps\":4,\"fpsDenominator\":3", "\"fps\":100000000001,\"fpsDenominator\":1000000" })
             {
                 var bad = old.Split('\n')[0] + "\n{\"repeatCount\":1," + fields + ",\"samples\":[]}\n";
                 Assert.IsFalse(codec.Parse(new StringReader(bad), "bad").Success, fields);
@@ -101,6 +111,13 @@ namespace HollowKnightTAS.Core.Tests.Movie
                 }
                 var restored = journal.Freeze(Header, 1);
                 Assert.AreEqual(59m, restored.Runs.Single().FramesPerSecond);
+                using (var writer = new BinaryWriter(File.Create(path)))
+                {
+                    writer.Write(0x344a5448); writer.Write(0L); writer.Write(1);
+                    writer.Write(0L); writer.Write(99999); writer.Write(1000); writer.Write(0);
+                }
+                var restoredV4 = journal.Freeze(Header, 1);
+                Assert.AreEqual(99.999m, restoredV4.Runs.Single().FramesPerSecond);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
@@ -109,19 +126,19 @@ namespace HollowKnightTAS.Core.Tests.Movie
         public void BootDescriptorAndRecordingJournalRetainExactRateAcrossSegments()
         {
             var descriptor = new FullRunBootDescriptor("0123456789abcdef0123456789abcdef", "fractional-test",
-                "Record", false, "", "", 99.999m);
+                "Record", false, "", "", 99999.999999m);
             var bytes = FullRunBootDescriptor.Serialize(descriptor);
-            StringAssert.Contains(Encoding.UTF8.GetString(bytes), "\"fpsDenominator\":1000");
-            Assert.AreEqual(99.999m, FullRunBootDescriptor.Parse(bytes).FramesPerSecond);
+            StringAssert.Contains(Encoding.UTF8.GetString(bytes), "\"fpsDenominator\":1000000");
+            Assert.AreEqual(99999.999999m, FullRunBootDescriptor.Parse(bytes).FramesPerSecond);
             var root = Path.Combine(Path.GetTempPath(), "HKTAS-Fractional-" + Guid.NewGuid().ToString("N"));
             try
             {
                 var journal = new FullRunFrameJournal(root);
-                for (var i = 0; i < 130; i++) journal.CompleteFrame(i, 99.999m);
+                for (var i = 0; i < 130; i++) journal.CompleteFrame(i, 99999.999999m);
                 var first = journal.Freeze(Header, 130);
                 Assert.AreEqual(1, first.Runs.Count);
                 Assert.AreEqual(130L, first.Runs[0].RepeatCount);
-                Assert.AreEqual(99.999m, first.Runs[0].FramesPerSecond);
+                Assert.AreEqual(99999.999999m, first.Runs[0].FramesPerSecond);
                 journal.CompleteFrame(130, 50);
                 var second = journal.Freeze(Header, 131);
                 Assert.AreEqual(2, second.Runs.Count);

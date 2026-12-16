@@ -117,7 +117,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                     FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
                 using (var writer = new BinaryWriter(stream))
                 {
-                    writer.Write(0x344a5448); // HTJ4: rational FPS
+                    writer.Write(0x354a5448); // HTJ5: 64-bit numerator rational FPS
                     writer.Write(first);
                     writer.Write(pending.Count);
                     foreach (var frame in pending)
@@ -171,7 +171,7 @@ namespace HollowKnightTAS.Runtime.FullRun
             using (var reader = new BinaryReader(stream))
             {
                 var magic = reader.ReadInt32();
-                if (stream.Length > MaximumSegmentBytes || (magic != 0x334a5448 && magic != 0x344a5448))
+                if (stream.Length > MaximumSegmentBytes || (magic != 0x334a5448 && magic != 0x344a5448 && magic != 0x354a5448))
                     throw new InvalidDataException("Full-run input segment is invalid.");
                 var first = reader.ReadInt64();
                 var count = reader.ReadInt32();
@@ -180,8 +180,8 @@ namespace HollowKnightTAS.Runtime.FullRun
                 for (var frameIndex = 0; frameIndex < count; frameIndex++)
                 {
                     var frame = reader.ReadInt64();
-                    var numerator = reader.ReadInt32();
-                    var denominator = magic == 0x344a5448 ? reader.ReadInt32() : 1;
+                    long numerator = magic == 0x354a5448 ? reader.ReadInt64() : reader.ReadInt32();
+                    var denominator = magic == 0x334a5448 ? 1 : reader.ReadInt32();
                     var fps = MovieFrameRate.FromRatio(numerator, denominator);
                     var sampleCount = reader.ReadInt32();
                     if (frame != first + frameIndex || sampleCount < 0

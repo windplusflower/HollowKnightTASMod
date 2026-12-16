@@ -100,7 +100,7 @@ namespace HollowKnightTAS.Core.FullRun
         [DataContract]
         private sealed class Record
         {
-            [DataMember(Name = "fps", Order = 7)] public int FramesPerSecond { get; set; }
+            [DataMember(Name = "fps", Order = 7)] public long FramesPerSecond { get; set; }
             [DataMember(Name = "fpsDenominator", Order = 9, EmitDefaultValue = false)] public int? FpsDenominator { get; set; }
             [DataMember(Name = "pauseAtFrame", Order = 8)] public long? PauseAtFrame { get; set; }
             [DataMember(Name = "format", Order = 0)] public string? Format { get; set; }

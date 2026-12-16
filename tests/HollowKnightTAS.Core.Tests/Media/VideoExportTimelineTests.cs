@@ -48,7 +48,8 @@ namespace HollowKnightTAS.Core.Tests.Media
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(0, 2));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 0));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 2, 0));
-            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 2, 1001));
+            Assert.AreEqual(100000, new VideoExportFormat(2, 2, 100000).FpsNumerator);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 2, 100001));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 2, fpsDenominator: 0));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new VideoExportFormat(2, 2, channels: 6));
             var timeline = new VideoExportTimeline(new VideoExportFormat(2, 2));

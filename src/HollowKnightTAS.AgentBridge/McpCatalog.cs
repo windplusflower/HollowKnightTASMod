@@ -126,7 +126,7 @@ namespace HollowKnightTAS.AgentBridge
                     Schema(
                         Props(
                             ("mouseEnabled", Boolean()),
-                            ("fps", Number(1, 1000)),
+                            ("fps", Number(1, 100000)),
                             ("expectedNativeFrame", Integer(0)))),
                     false),
                 Tool(
@@ -210,7 +210,7 @@ namespace HollowKnightTAS.AgentBridge
                             ("action", String(64)),
                             ("held", Boolean()),
                             ("runs", String(900000)),
-                            ("fps", Number(1, 1000)),
+                            ("fps", Number(1, 100000)),
                             ("rngSeed", String(32)),
                             ("warpScene", String(FrameWarp.MaxIdentifierLength)),
                             ("warpGate", String(FrameWarp.MaxIdentifierLength)),

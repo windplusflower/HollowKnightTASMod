@@ -79,10 +79,11 @@ int main(void)
         (void)HktasClockBridge_GetDeterministicClockStepTicks();
     }
     CHECK(g_deterministic_clock_anchor.QuadPart == anchor && g_fractional_clock.phase == phase);
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(0, 1) == 0);
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(1, 0) == 0);
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(1000000001, 1000000) == 0);
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(999999, 1000000) == 0);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(0, 1) == 0);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(1, 0) == 0);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(100000000001LL, 1000000) == 0);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(999999, 1000000) == 0);
+    CHECK(HktasClockBridge_SetFullRunFrameRate(100001) == 0);
     CHECK(g_deterministic_clock_anchor.QuadPart == anchor && g_fractional_clock.phase == phase);
     printf("PASS paused queries/configuration and invalid ratios do not advance time\n");
     reset_clock();
@@ -92,9 +93,54 @@ int main(void)
         advance_boot_frame_clock();
         CHECK(g_deterministic_clock_anchor.QuadPart - before == (10000000 + fps / 2) / fps);
     }
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(999999999, 1000000) == 1);
-    CHECK(HktasClockBridge_SetFullRunFrameRateRatio(1000001, 1000000) == 1);
-    printf("PASS all legacy integer rates and six-decimal boundaries\n");
+    for (int fps = 1001; fps <= 100000; fps += 999) {
+        CHECK(HktasClockBridge_SetFullRunFrameRate(fps) == 1);
+        int64_t before = g_deterministic_clock_anchor.QuadPart;
+        advance_boot_frame_clock();
+        CHECK(g_deterministic_clock_anchor.QuadPart - before == (10000000 + fps / 2) / fps);
+    }
+    CHECK(HktasClockBridge_SetFullRunFrameRate(100000) == 1);
+    {
+        int64_t before = g_deterministic_clock_anchor.QuadPart;
+        advance_boot_frame_clock();
+        CHECK(g_deterministic_clock_anchor.QuadPart - before == 100);
+    }
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(99999999999LL, 1000000) == 1);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(2147483648LL, 1000000) == 1);
+    CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(1000001LL, 1000000) == 1);
+    reset_clock();
+    for (int i = 1; i <= 100000; ++i) {
+        CHECK(HktasClockBridge_SetFullRunFrameRateRatio64(99999999999LL, 1000000) == 1);
+        advance_boot_frame_clock();
+        __int128 hi_error = (__int128)i * 10000000 * 1000000
+            - (__int128)g_deterministic_clock_anchor.QuadPart * 99999999999LL;
+        CHECK(hi_error >= 0 && hi_error <= 99999999999LL);
+    }
+    printf("PASS all legacy/high integer rates and 64-bit six-decimal boundaries (up to 100000 FPS)\n");
+    /* Verify packed 64-bit ratio encoding/decoding preserves legacy 32-bit layout
+     * and handles numerators > INT32_MAX up to 100000 * 1000000 canonically. */
+    {
+        int32_t pn = 0, pd = 0;
+        int64_t un = 0;
+        int32_t ud = 0;
+        hktas_pack_rate_ratio(50, 1, &pn, &pd);
+        CHECK(pn == 50 && pd == 1);
+        CHECK(hktas_unpack_rate_ratio(pn, pd, &un, &ud) == 1 && un == 50 && ud == 1);
+        hktas_pack_rate_ratio(100000, 1, &pn, &pd);
+        CHECK(pn == 100000 && pd == 1);
+        CHECK(hktas_unpack_rate_ratio(pn, pd, &un, &ud) == 1 && un == 100000 && ud == 1);
+        hktas_pack_rate_ratio(2147483648LL, 1000000, &pn, &pd);
+        CHECK(((uint32_t)pd & HKTAS_RATIO_PACK_FLAG) != 0u);
+        CHECK(hktas_unpack_rate_ratio(pn, pd, &un, &ud) == 1 && un == 2147483648LL && ud == 1000000);
+        hktas_pack_rate_ratio(99999999999LL, 1000000, &pn, &pd);
+        CHECK(((uint32_t)pd & HKTAS_RATIO_PACK_FLAG) != 0u);
+        CHECK(hktas_unpack_rate_ratio(pn, pd, &un, &ud) == 1 && un == 99999999999LL && ud == 1000000);
+        CHECK(hktas_unpack_rate_ratio(50, (int32_t)(HKTAS_RATIO_PACK_FLAG | 1u), &un, &ud) == 0);
+        CHECK(hktas_unpack_rate_ratio(100, -1, &un, &ud) == 0);
+        CHECK(hktas_unpack_rate_ratio(0, 1, &un, &ud) == 0);
+        CHECK(hktas_unpack_rate_ratio(50, 0, &un, &ud) == 0);
+    }
+    printf("PASS packed 64-bit ratio encoding/decoding preserves 1128B HTC1 / 1192B RFC1 compatibility\n");
     reset_clock();
     g_loading_startup_clock_enabled = TRUE;
     g_loading_startup_clock_frozen_frame = TRUE;

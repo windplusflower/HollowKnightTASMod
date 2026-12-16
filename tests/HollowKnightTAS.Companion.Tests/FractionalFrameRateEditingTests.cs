@@ -70,6 +70,12 @@ namespace HollowKnightTAS.Companion.Tests
             vm.RedoGridCommand.Execute(null); Assert.AreEqual(edited, vm.MovieText);
             vm.SelectedFrameRate = "99.9990001"; vm.SetFrameRateCommand.Execute(null);
             Assert.AreEqual(edited, vm.MovieText);
+            vm.SelectedFrameRate = "100000.000001"; vm.SetFrameRateCommand.Execute(null);
+            Assert.AreEqual(edited, vm.MovieText);
+            vm.SelectedFrameRate = "99999.999999"; vm.SetFrameRateCommand.Execute(null);
+            Assert.AreEqual(99999.999999m, vm.InputRows[4].FramesPerSecond);
+            vm.UndoGridCommand.Execute(null);
+            Assert.AreEqual(edited, vm.MovieText);
             var slice = (MovieV2Document)typeof(MainViewModel).GetMethod("SliceV2",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
                 .Invoke(null, new object[] { TimelineTree.Parse(vm.MovieText), 4L, 2L })!;

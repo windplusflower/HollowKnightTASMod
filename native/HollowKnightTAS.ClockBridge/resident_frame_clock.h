@@ -88,7 +88,7 @@ __declspec(dllexport) LONG __cdecl HktasClockBridge_ExportResidentFrameClock(uin
     value.step=g_deterministic_clock_step_ticks; value.whole=g_fractional_clock.whole;
     value.fraction=g_fractional_clock.fraction; value.fractional_phase=g_fractional_clock.phase; value.completed=completed;
     value.advance_sequence=g_deterministic_clock_last_advance_sequence; value.advance_count=g_deterministic_clock_frame_advance_count;
-    value.numerator=g_fractional_rate_numerator; value.denominator=g_fractional_rate_denominator;
+    hktas_pack_rate_ratio(g_fractional_rate_numerator,g_fractional_rate_denominator,&value.numerator,&value.denominator);
     /* Read the entire pinned pointer-free TimeManager body. No canonicalization
      * or protected/dirty memory writes occur on K/loading frames. */
     memcpy(value.engine,g_loading_startup_time_manager+0x30,sizeof(value.engine));

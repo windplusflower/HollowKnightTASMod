@@ -190,7 +190,10 @@ namespace HollowKnightTAS.AgentBridge.Tests
             Assert.IsTrue(McpCatalog.TryGetTool("hktas_begin_recording", out var rec));
             using (var validRec = JsonDocument.Parse("{\"mouseEnabled\":false,\"fps\":50}"))
                 Assert.IsTrue(McpStdioServer.ValidateArguments(rec, validRec.RootElement, out var recErr), recErr);
+            using (var validHiRec = JsonDocument.Parse("{\"mouseEnabled\":false,\"fps\":100000}"))
+                Assert.IsTrue(McpStdioServer.ValidateArguments(rec, validHiRec.RootElement, out var hiRecErr), hiRecErr);
             AssertRejects(rec, "{\"fps\":0}");
+            AssertRejects(rec, "{\"fps\":100001}");
 
             Assert.IsTrue(McpCatalog.TryGetTool("hktas_switch_worldline", out var sw));
             using (var validSwitch = JsonDocument.Parse("{\"leafId\":2}"))

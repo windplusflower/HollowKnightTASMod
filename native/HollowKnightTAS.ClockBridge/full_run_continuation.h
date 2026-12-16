@@ -75,7 +75,8 @@ static LONG hktas_export_continuation(BYTE *output, uint32_t capacity)
     state.completed = hktas_get_completed_player_loops();
     state.advance_sequence = g_deterministic_clock_last_advance_sequence;
     state.advance_count = g_deterministic_clock_frame_advance_count;
-    state.numerator = g_fractional_rate_numerator; state.denominator = g_fractional_rate_denominator;
+    hktas_pack_rate_ratio(g_fractional_rate_numerator, g_fractional_rate_denominator,
+        &state.numerator, &state.denominator);
     hktas_continuation_engine_copy(state.engine, g_loading_startup_time_manager + 0x30);
     ReleaseSRWLockShared(&g_clock_lock);
     memcpy(output, &state, sizeof(state)); return 1;
@@ -91,11 +92,14 @@ static LONG hktas_import_continuation(
         || g_v2_state->command_sequence != g_v2_state->ack_sequence) return 0;
     hktas_clock_continuation state; memcpy(&state, input, sizeof(state));
     hktas_fractional_clock configured = {0};
+    int64_t import_numerator = 0;
+    int32_t import_denominator = 0;
     if (state.magic != HKTAS_CONTINUATION_MAGIC || state.version != 1 || state.size != sizeof(state) || state.reserved
         || state.frequency != g_deterministic_clock_frequency || state.anchor < state.counter_origin
         || state.counter_origin < 0 || state.completed > INT_MAX
         || state.advance_sequence < 0 || state.advance_sequence == INT_MAX || state.advance_count < 0
-        || !hktas_fractional_configure(&configured, state.frequency, state.numerator, state.denominator)
+        || !hktas_unpack_rate_ratio(state.numerator, state.denominator, &import_numerator, &import_denominator)
+        || !hktas_fractional_configure(&configured, state.frequency, import_numerator, import_denominator)
         || configured.whole != state.whole || configured.fraction != state.fraction
         || (state.step != state.whole && state.step != state.whole + 1)
         || state.anchor > INT64_MAX - state.whole - 1) return 0;
@@ -111,7 +115,7 @@ static LONG hktas_import_continuation(
     g_deterministic_clock_step_ticks = state.step;
     g_fractional_clock.whole = state.whole; g_fractional_clock.fraction = state.fraction; g_fractional_clock.phase = state.phase;
     g_fractional_clock_configured = TRUE;
-    g_fractional_rate_numerator = state.numerator; g_fractional_rate_denominator = state.denominator;
+    g_fractional_rate_numerator = import_numerator; g_fractional_rate_denominator = import_denominator;
     g_deterministic_clock_last_advance_sequence = state.advance_sequence;
     g_deterministic_clock_frame_advance_count = state.advance_count;
     *g_continuation_counter_origin = state.counter_origin;

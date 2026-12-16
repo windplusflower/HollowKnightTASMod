@@ -172,7 +172,7 @@ namespace HollowKnightTAS.Companion.ViewModels
         {
             try
             {
-                if (System.IO.File.Exists(FrameRateSettingPath) && new System.IO.FileInfo(FrameRateSettingPath).Length < 16)
+                if (System.IO.File.Exists(FrameRateSettingPath) && new System.IO.FileInfo(FrameRateSettingPath).Length < 32)
                     defaultFrameRate = ParseFrameRate(System.IO.File.ReadAllText(FrameRateSettingPath).Trim()).ToString(CultureInfo.InvariantCulture);
             }
             catch (Exception ex) { GridStatus = "序列偏好读取失败：" + ex.Message; }

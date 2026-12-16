@@ -286,12 +286,12 @@ namespace HollowKnightTAS.Core.Movie
             if (!fields.ContainsKey("fps") && !fields.ContainsKey("fpsDenominator")) return 50;
             if (!fields.ContainsKey("fps"))
                 throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, 1, "fpsDenominator requires fps.");
-            var numerator = (int)Integer(fields, "fps", 1, 1000 * MovieFrameRate.Scale);
+            var numerator = Integer(fields, "fps", 1, MovieFrameRate.MaxNumerator);
             var denominator = fields.ContainsKey("fpsDenominator")
                 ? (int)Integer(fields, "fpsDenominator", 1, MovieFrameRate.Scale) : 1;
             try { return MovieFrameRate.FromRatio(numerator, denominator); }
             catch (ArgumentOutOfRangeException)
-            { throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, 1, "Invalid FPS ratio or precision (1-1000, up to 6 decimal places)."); }
+            { throw new FormatFault(MovieDiagnosticCodes.InvalidCommand, 1, "Invalid FPS ratio or precision (1-100000, up to 6 decimal places)."); }
         }
 
         private static GameInputSample ReadSample(JsonValue json)
@@ -440,7 +440,7 @@ namespace HollowKnightTAS.Core.Movie
                 }
             }
             if (!MovieFrameRate.IsValid(run.FramesPerSecond))
-                throw new InvalidDataException("Frame rate must be between 1 and 1000 FPS.");
+                throw new InvalidDataException("Frame rate must be between 1 and 100000 FPS.");
             if (run.Samples.Count > MovieProtocolV2.MaximumSamplesPerFrame)
                 throw new InvalidDataException("Too many samples in one native frame.");
             CustomKeyInput.Validate(run.Samples);

@@ -355,9 +355,9 @@
   },
   {
     "Key": "t59",
-    "Source": "设置页可修改语言、默认帧率（初始 50，范围 1–1000）、游戏鼠标、快捷键、序列目录及自动保存间隔（秒，0 关闭）。默认帧率只影响新建和追加帧；已有序列保留鼠标模式。启用游戏鼠标后，录制与回放需保持相同分辨率。启用全局热键后，在游戏或其他窗口也可控制播放、继续、步进及快捷槽。显示碰撞箱只画轮廓，不改变碰撞。",
-    "Zh": "设置页可修改语言、默认帧率（初始 50，范围 1–1000）、游戏鼠标、快捷键、序列目录及自动保存间隔（秒，0 关闭）。默认帧率只影响新建和追加帧；已有序列保留鼠标模式。启用游戏鼠标后，录制与回放需保持相同分辨率。启用全局热键后，在游戏或其他窗口也可控制播放、继续、步进及快捷槽。显示碰撞箱只画轮廓，不改变碰撞。",
-    "En": "Settings controls language, default FPS (initially 50; range 1–1000), game mouse, hotkeys, sequence folder and autosave interval (seconds; 0 disables it). Default FPS affects only new or appended frames; existing sequences retain their mouse mode. With game mouse input enabled, keep the same resolution for recording and replay. Global hotkeys allow playback, resume, step and quick slots while other windows have focus. Collider display draws outlines without changing collisions."
+    "Source": "设置页可修改语言、默认帧率（初始 50，范围 1–100000）、游戏鼠标、快捷键、序列目录及自动保存间隔（秒，0 关闭）。默认帧率只影响新建和追加帧；已有序列保留鼠标模式。启用游戏鼠标后，录制与回放需保持相同分辨率。启用全局热键后，在游戏或其他窗口也可控制播放、继续、步进及快捷槽。显示碰撞箱只画轮廓，不改变碰撞。",
+    "Zh": "设置页可修改语言、默认帧率（初始 50，范围 1–100000）、游戏鼠标、快捷键、序列目录及自动保存间隔（秒，0 关闭）。默认帧率只影响新建和追加帧；已有序列保留鼠标模式。启用游戏鼠标后，录制与回放需保持相同分辨率。启用全局热键后，在游戏或其他窗口也可控制播放、继续、步进及快捷槽。显示碰撞箱只画轮廓，不改变碰撞。",
+    "En": "Settings controls language, default FPS (initially 50; range 1–100000), game mouse, hotkeys, sequence folder and autosave interval (seconds; 0 disables it). Default FPS affects only new or appended frames; existing sequences retain their mouse mode. With game mouse input enabled, keep the same resolution for recording and replay. Global hotkeys allow playback, resume, step and quick slots while other windows have focus. Collider display draws outlines without changing collisions."
   },
   {
     "Key": "t60",
@@ -667,9 +667,9 @@
   },
   {
     "Key": "t111",
-    "Source": "每秒帧数（1–1000，最多 6 位小数）",
-    "Zh": "每秒帧数（1–1000，最多 6 位小数）",
-    "En": "Frames per second (1–1000, up to 6 decimal places)"
+    "Source": "每秒帧数（1–100000，最多 6 位小数）",
+    "Zh": "每秒帧数（1–100000，最多 6 位小数）",
+    "En": "Frames per second (1–100000, up to 6 decimal places)"
   },
   {
     "Key": "t112",
@@ -685,9 +685,9 @@
   },
   {
     "Key": "t114",
-    "Source": "请输入 1–1000 之间的数字，最多 6 位小数。",
-    "Zh": "请输入 1–1000 之间的数字，最多 6 位小数。",
-    "En": "Enter a number from 1 to 1000, up to 6 decimal places."
+    "Source": "请输入 1–100000 之间的数字，最多 6 位小数。",
+    "Zh": "请输入 1–100000 之间的数字，最多 6 位小数。",
+    "En": "Enter a number from 1 to 100000, up to 6 decimal places."
   },
   {
     "Key": "t115",
@@ -889,9 +889,9 @@
   },
   {
     "Key": "t148",
-    "Source": "FPS 必须是 1–1000 的整数。",
-    "Zh": "帧率必须是 1–1000 的整数。",
-    "En": "FPS must be an integer from 1 to 1000."
+    "Source": "FPS 必须是 1–100000 的整数。",
+    "Zh": "帧率必须是 1–100000 的整数。",
+    "En": "FPS must be an integer from 1 to 100000."
   },
   {
     "Key": "t149",
