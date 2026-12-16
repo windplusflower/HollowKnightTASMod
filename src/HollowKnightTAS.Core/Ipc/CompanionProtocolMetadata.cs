@@ -4,7 +4,7 @@ namespace HollowKnightTAS.Core.Ipc
     {
         public const string Product =
             "HollowKnightTAS.Companion";
-        public const string Version = "1.2.5";
+        public const string Version = "1.3.5";
         public const int ProtocolMinimum = 1;
         public const int ProtocolMaximum = 1;
 
