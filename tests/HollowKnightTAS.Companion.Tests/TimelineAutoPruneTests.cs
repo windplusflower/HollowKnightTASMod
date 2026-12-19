@@ -11,8 +11,10 @@ using HollowKnightTAS.Companion.Automation;
 using HollowKnightTAS.Companion.Services;
 using HollowKnightTAS.Companion.ViewModels;
 using HollowKnightTAS.Core.Automation;
+using HollowKnightTAS.Core.Cryptography;
 using HollowKnightTAS.Core.Ipc;
 using HollowKnightTAS.Core.Movie;
+using HollowKnightTAS.Core.SceneCheckpoints;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace HollowKnightTAS.Companion.Tests;
@@ -245,6 +247,197 @@ public sealed class TimelineAutoPruneTests
             Assert.AreEqual(2, tree.Nodes.Count(n => n.IsBranchTip));
             Assert.AreEqual(1, tree.Nodes.Count(n => n.Frame == 20 && n.Movie == executedMovie));
             Assert.AreEqual(1, tree.Nodes.Count(n => n.Movie == edit3));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
+
+    private static SceneCheckpointPacket CreateLeanS0Packet(
+        SceneCheckpointScope scope,
+        string checkpointId,
+        long transitionId,
+        long resumeMovieFrame,
+        SceneCheckpointBinding binding)
+    {
+        var payload = SceneCheckpointPacket.EncodeSections(
+            new Dictionary<string, byte[]>
+            {
+                ["leanS0"] = Enumerable.Range(0, 256).Select(n => (byte)(n ^ (int)transitionId)).ToArray(),
+                ["executionFiles"] = new byte[] { 1, 2, 3, 4 }
+            },
+            SceneCheckpointHeader.LeanS0SchemaVersion);
+        var header = SceneCheckpointHeader.CreateLeanS0(
+            checkpointId,
+            scope,
+            binding,
+            SceneCheckpointTrigger.AutoOnLoadBoundary,
+            transitionId,
+            resumeMovieFrame,
+            resumeMovieFrame + 10,
+            resumeMovieFrame,
+            resumeMovieFrame + 12,
+            payload.Length,
+            Sha256Utility.ComputeHex(payload));
+        return new SceneCheckpointPacket(header, payload);
+    }
+
+    [TestMethod]
+    public void AutoPruneBranchTipsRetainsSharedSceneCheckpointsInStore()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hktas-shared-cp-prune-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var sessions = new SessionRegistry("shared-cp-prune-test");
+            using var boot = new StartupBootController();
+            var coordinator = new FullRunMovieCoordinator(boot);
+            using var broker = new AutomationBroker(sessions, fullRunMovies: coordinator,
+                automationDirectory: Path.Combine(root, "automation"));
+            var vm = new MainViewModel(sessions, new MovieEditorService(), new CapabilityBroker(),
+                new NativeHostLauncher(AppContext.BaseDirectory), broker, startupBoot: boot, fullRunMovies: coordinator);
+
+            var store = new StudioTimelineStore(Path.Combine(root, "timelines.json"));
+            Set(vm, "worldlines", store);
+            Set(vm, "freshTimeline", null);
+            var tree = store.Library.Trees[0];
+            var treeId = tree.Id;
+            Set(vm, "activeDraftTree", treeId);
+
+            var baseline = new Dictionary<string, string> { ["user1.dat"] = new string('b', 64) };
+            var binding = new SceneCheckpointBinding(
+                new string('a', 64),
+                SceneCheckpointBinding.HashInitialSaves(baseline),
+                MovieProtocolV2.NativeProfileId);
+
+            var t0 = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            // Initialize root baseline (frame 0..120 without branch-specific edits).
+            var baseMovie = Text(BuildMovie(120));
+            tree.Add(0, baseMovie, baseline);
+
+            // Seed initial tip which captures both a shared early checkpoint (frame 20)
+            // and a branch-specific late checkpoint (frame 80), plus a stray untracked packet.
+            var firstDoc = BuildMovie(120, editFrame: 60);
+            var firstMovie = Text(firstDoc);
+            var firstTip = tree.UpdateTip(120, firstMovie, baseline, null);
+            firstTip.LastAccessedUtc = t0;
+            var firstTipId = firstTip.Id;
+            var firstBranchId = firstTipId.ToString("x32");
+
+            var scope = vm.SceneCheckpoints.ActivateBranch(treeId, firstBranchId);
+            var sharedLease = vm.SceneCheckpoints.BeginCapture(scope, binding, SceneCheckpointTrigger.AutoOnLoadBoundary);
+            var sharedPacket = vm.SceneCheckpoints.Publish(sharedLease,
+                CreateLeanS0Packet(scope, sharedLease.CaptureId, transitionId: 1, resumeMovieFrame: 20, binding));
+            tree.RecordCheckpoint(sharedPacket.Header.CheckpointId, 20, 1, firstMovie);
+
+            var uniqueLease = vm.SceneCheckpoints.BeginCapture(scope, binding, SceneCheckpointTrigger.AutoOnLoadBoundary);
+            var uniquePacket = vm.SceneCheckpoints.Publish(uniqueLease,
+                CreateLeanS0Packet(scope, uniqueLease.CaptureId, transitionId: 2, resumeMovieFrame: 80, binding));
+            tree.RecordCheckpoint(uniquePacket.Header.CheckpointId, 80, 2, firstMovie);
+
+            var strayLease = vm.SceneCheckpoints.BeginCapture(scope, binding, SceneCheckpointTrigger.AutoOnLoadBoundary);
+            var strayPacket = vm.SceneCheckpoints.Publish(strayLease,
+                CreateLeanS0Packet(scope, strayLease.CaptureId, transitionId: 3, resumeMovieFrame: 95, binding));
+
+            // Create 12 more auto branch tips sharing the first 50 frames so DefaultMaxAutoBranchTips (12)
+            // evicts firstTip when StoreBranchTip runs for the 13th tip.
+            var storeBranchTip = typeof(MainViewModel).GetMethod("StoreBranchTip", Flags)!;
+            MovieV2Document latestDoc = firstDoc;
+            for (int i = 1; i <= TimelineTree.DefaultMaxAutoBranchTips; i++)
+            {
+                latestDoc = BuildMovie(120, editFrame: 60 + i);
+                Set(vm, "activeDraftTip", null);
+                storeBranchTip.Invoke(vm, new object[] { 120L, Text(latestDoc) });
+                var currentTree = store.Library.Trees[0];
+                var created = currentTree.Nodes.Last(n => n.IsBranchTip);
+                created.LastAccessedUtc = t0.AddMinutes(i);
+            }
+
+            var finalTree = store.Library.Trees[0];
+            // Oldest tip must have been auto-pruned.
+            Assert.IsFalse(finalTree.Nodes.Any(n => n.Id == firstTipId));
+
+            // Branch-only and stray packets are removed from the store.
+            var remainingIds = vm.SceneCheckpoints.CatalogTree(treeId).Select(h => h.CheckpointId).ToHashSet(StringComparer.Ordinal);
+            Assert.IsFalse(remainingIds.Contains(uniquePacket.Header.CheckpointId));
+            Assert.IsFalse(remainingIds.Contains(strayPacket.Header.CheckpointId));
+
+            // Shared early checkpoint captured on the evicted tip MUST remain in both TimelineTree and SceneCheckpoints.
+            Assert.IsTrue(remainingIds.Contains(sharedPacket.Header.CheckpointId));
+            Assert.IsTrue(finalTree.Checkpoints.Any(c => c.CheckpointId == sharedPacket.Header.CheckpointId));
+
+            var best = vm.FindBestSceneCheckpoint(treeId, 110, latestDoc);
+            Assert.IsNotNull(best);
+            Assert.AreEqual(sharedPacket.Header.CheckpointId, best!.CheckpointId);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
+
+    [TestMethod]
+    public void DeleteNonRootTimelineNodeRetainsSharedSceneCheckpointsInStore()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hktas-shared-cp-delete-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var sessions = new SessionRegistry("shared-cp-delete-test");
+            using var boot = new StartupBootController();
+            var coordinator = new FullRunMovieCoordinator(boot);
+            using var broker = new AutomationBroker(sessions, fullRunMovies: coordinator,
+                automationDirectory: Path.Combine(root, "automation"));
+            var vm = new MainViewModel(sessions, new MovieEditorService(), new CapabilityBroker(),
+                new NativeHostLauncher(AppContext.BaseDirectory), broker, startupBoot: boot, fullRunMovies: coordinator);
+
+            var store = new StudioTimelineStore(Path.Combine(root, "timelines.json"));
+            Set(vm, "worldlines", store);
+            Set(vm, "freshTimeline", null);
+            var tree = store.Library.Trees[0];
+            var treeId = tree.Id;
+            Set(vm, "selectedTimelineTree", tree);
+            Set(vm, "activeDraftTree", treeId);
+
+            var baseline = new Dictionary<string, string> { ["user1.dat"] = new string('b', 64) };
+            var binding = new SceneCheckpointBinding(
+                new string('a', 64),
+                SceneCheckpointBinding.HashInitialSaves(baseline),
+                MovieProtocolV2.NativeProfileId);
+
+            var baseMovie = Text(BuildMovie(120));
+            tree.Add(0, baseMovie, baseline);
+
+            var branchADoc = BuildMovie(120, editFrame: 60);
+            var branchBDoc = BuildMovie(120, editFrame: 65);
+            var tipA = tree.UpdateTip(120, Text(branchADoc), baseline, null);
+            var tipB = tree.UpdateTip(120, Text(branchBDoc), baseline, null);
+            Assert.AreNotEqual(tipA.Id, tipB.Id);
+
+            var scope = vm.SceneCheckpoints.ActivateBranch(treeId, tipA.Id.ToString("x32"));
+            var sharedLease = vm.SceneCheckpoints.BeginCapture(scope, binding, SceneCheckpointTrigger.AutoOnLoadBoundary);
+            var sharedPacket = vm.SceneCheckpoints.Publish(sharedLease,
+                CreateLeanS0Packet(scope, sharedLease.CaptureId, transitionId: 1, resumeMovieFrame: 20, binding));
+            tree.RecordCheckpoint(sharedPacket.Header.CheckpointId, 20, 1, Text(branchADoc));
+
+            var uniqueLease = vm.SceneCheckpoints.BeginCapture(scope, binding, SceneCheckpointTrigger.AutoOnLoadBoundary);
+            var uniquePacket = vm.SceneCheckpoints.Publish(uniqueLease,
+                CreateLeanS0Packet(scope, uniqueLease.CaptureId, transitionId: 2, resumeMovieFrame: 80, binding));
+            tree.RecordCheckpoint(uniquePacket.Header.CheckpointId, 80, 2, Text(branchADoc));
+
+            var deleteCore = typeof(MainViewModel).GetMethod("DeleteTimelineNodeCore", Flags)!;
+            deleteCore.Invoke(vm, new object[] { tipA.Id, false });
+
+            var remainingIds = vm.SceneCheckpoints.CatalogTree(treeId).Select(h => h.CheckpointId).ToHashSet(StringComparer.Ordinal);
+            Assert.IsFalse(remainingIds.Contains(uniquePacket.Header.CheckpointId));
+            Assert.IsTrue(remainingIds.Contains(sharedPacket.Header.CheckpointId));
+
+            var best = vm.FindBestSceneCheckpoint(treeId, 110, branchBDoc);
+            Assert.IsNotNull(best);
+            Assert.AreEqual(sharedPacket.Header.CheckpointId, best!.CheckpointId);
         }
         finally
         {

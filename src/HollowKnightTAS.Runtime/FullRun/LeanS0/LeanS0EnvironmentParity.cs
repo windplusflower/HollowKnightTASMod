@@ -95,6 +95,8 @@ namespace HollowKnightTAS.Runtime.FullRun
             typeof(InvAnimateUpAndDown).GetField("animatingDown", AnyInstance);
         private static readonly FieldInfo? InvAnimMeshRendererField =
             typeof(InvAnimateUpAndDown).GetField("meshRenderer", AnyInstance);
+        private static readonly FieldInfo? InvAnimSpriteAnimatorField =
+            typeof(InvAnimateUpAndDown).GetField("spriteAnimator", AnyInstance);
         private static readonly FieldInfo? HeroAudioFallingCoField =
             typeof(HeroAudioController).GetField("fallingCo", AnyInstance);
 
@@ -351,19 +353,24 @@ namespace HollowKnightTAS.Runtime.FullRun
                     {
                         continue;
                     }
-                    if (InvAnimAnimatingDownField != null
-                        && InvAnimAnimatingDownField.GetValue(anim) is bool animatingDown
-                        && animatingDown)
+                    MeshRenderer? mr = InvAnimMeshRendererField?.GetValue(anim) as MeshRenderer
+                        ?? anim.GetComponent<MeshRenderer>();
+                    if (mr != null && mr.enabled)
                     {
-                        if (InvAnimMeshRendererField?.GetValue(anim) is MeshRenderer mr && mr != null)
-                        {
-                            mr.enabled = false;
-                        }
-                        InvAnimAnimatingDownField.SetValue(anim, false);
+                        mr.enabled = false;
                     }
+                    tk2dSpriteAnimator? animator = InvAnimSpriteAnimatorField?.GetValue(anim) as tk2dSpriteAnimator
+                        ?? anim.GetComponent<tk2dSpriteAnimator>();
+                    if (animator != null && animator.Playing)
+                    {
+                        animator.Stop();
+                    }
+                    InvAnimAnimatingDownField?.SetValue(anim, false);
                     InvAnimReadyingAnimUpField?.SetValue(anim, false);
                     InvAnimTimerField?.SetValue(anim, 0f);
                 }
+
+                ResetInventoryUiAtBoundary(hudCam);
             }
 
             foreach (GrimmEnemyRange range in Resources.FindObjectsOfTypeAll<GrimmEnemyRange>())
@@ -391,6 +398,51 @@ namespace HollowKnightTAS.Runtime.FullRun
                         heroAudio.falling.Stop();
                     }
                 }
+            }
+        }
+
+        private static void ResetInventoryUiAtBoundary(Camera hudCam)
+        {
+            PlayMakerFSM? inventoryFsm = GameManager.instance?.inventoryFSM;
+            if (inventoryFsm == null || inventoryFsm.Fsm == null || !inventoryFsm.Fsm.Initialized)
+            {
+                return;
+            }
+
+            string activeState = inventoryFsm.ActiveStateName ?? string.Empty;
+            if (string.Equals(activeState, "Closed", StringComparison.Ordinal)
+                || string.Equals(activeState, "Init", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            UnityEngine.Random.State savedRng = UnityEngine.Random.state;
+            try
+            {
+                Transform? inventoryRoot = hudCam.transform.Find("Inventory");
+                if (inventoryRoot != null)
+                {
+                    foreach (FadeGroup fadeGroup in inventoryRoot.GetComponentsInChildren<FadeGroup>(true))
+                    {
+                        if (fadeGroup != null && fadeGroup.gameObject.activeInHierarchy)
+                        {
+                            fadeGroup.FadeDownFast();
+                        }
+                    }
+                }
+
+                LeanS0Gate.ClearFsmEventList(FsmDelayedEventsField, inventoryFsm.Fsm);
+                LeanS0Gate.ClearFsmEventList(FsmUpdateEventsField, inventoryFsm.Fsm);
+                LeanS0Gate.ClearFsmEventList(FsmRemoveEventsField, inventoryFsm.Fsm);
+
+                if (inventoryFsm.Fsm.GetState("Closed") != null)
+                {
+                    inventoryFsm.SetState("Closed");
+                }
+            }
+            finally
+            {
+                UnityEngine.Random.state = savedRng;
             }
         }
 

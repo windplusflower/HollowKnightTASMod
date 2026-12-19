@@ -391,11 +391,15 @@ namespace HollowKnightTAS.Companion.ViewModels
                 return (0, 0);
             IReadOnlyList<string> prunedCheckpoints = Array.Empty<string>();
             HashSet<int> removedIds = new();
+            HashSet<string>? retainedCheckpointIds = null;
             worldlines!.Update(library =>
             {
                 var target = library.Trees.Single(t => t.Id == tree.Id);
                 removedIds = target.Subtree(node.Id);
                 prunedCheckpoints = target.Delete(node.Id);
+                retainedCheckpointIds = target.Checkpoints
+                    .Select(c => c.CheckpointId)
+                    .ToHashSet(StringComparer.Ordinal);
                 foreach (var slot in library.QuickSlots.Where(p =>
                 {
                     var parts = p.Value.Split(':');
@@ -403,14 +407,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                 }).Select(p => p.Key).ToArray())
                     library.QuickSlots.Remove(slot);
             });
-            foreach (var checkpointId in prunedCheckpoints)
-            {
-                try { SceneCheckpoints.RemoveCheckpoint(checkpointId); } catch { }
-            }
-            foreach (var removedId in removedIds)
-            {
-                try { SceneCheckpoints.DeleteBranch(tree.Id, FormatBranchId(removedId)); } catch { }
-            }
+            CleanupPrunedSceneCheckpoints(tree.Id, removedIds, prunedCheckpoints, retainedCheckpointIds);
             if (videoRangeTreeId == tree.Id)
             {
                 if (videoStartNodeId is int vs && (node.Id == 0 || removedIds.Contains(vs)))

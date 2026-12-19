@@ -86,6 +86,7 @@ namespace HollowKnightTAS.Companion.ViewModels
             var oldTip = activeDraftTip;
             int tipId = 0;
             (IReadOnlyList<int> RemovedNodeIds, IReadOnlyList<string> PrunedCheckpointIds) pruned = (Array.Empty<int>(), Array.Empty<string>());
+            HashSet<string>? retainedCheckpointIds = null;
             worldlines!.Update(library =>
             {
                 var tree = library.Trees.Single(t => t.Id == id);
@@ -96,8 +97,11 @@ namespace HollowKnightTAS.Companion.ViewModels
                 SyncTreeCheckpoints(tree, frame, movie, oldTip, tipId);
                 var protectedIds = CollectProtectedNodeIds(library, id, tipId);
                 pruned = tree.PruneAutoBranchTips(protectedIds);
+                retainedCheckpointIds = tree.Checkpoints
+                    .Select(c => c.CheckpointId)
+                    .ToHashSet(StringComparer.Ordinal);
             });
-            CleanupPrunedSceneCheckpoints(id, pruned.RemovedNodeIds, pruned.PrunedCheckpointIds);
+            CleanupPrunedSceneCheckpoints(id, pruned.RemovedNodeIds, pruned.PrunedCheckpointIds, retainedCheckpointIds);
             activeDraftTip = tipId;
             if (selectedTimelineTree?.Id == id)
                 RefreshWorldlines(id, tipId, selectedTimelineNode?.Id);
@@ -129,16 +133,49 @@ namespace HollowKnightTAS.Companion.ViewModels
             return protectedIds;
         }
 
-        private void CleanupPrunedSceneCheckpoints(string treeId, IReadOnlyList<int> removedNodeIds, IReadOnlyList<string> prunedCheckpointIds)
+        private void CleanupPrunedSceneCheckpoints(
+            string treeId,
+            IReadOnlyCollection<int> removedNodeIds,
+            IReadOnlyList<string> prunedCheckpointIds,
+            IReadOnlyCollection<string>? retainedCheckpointIds = null)
         {
             foreach (var checkpointId in prunedCheckpointIds)
             {
                 try { SceneCheckpoints.RemoveCheckpoint(checkpointId); } catch { }
             }
-            foreach (var removedId in removedNodeIds)
+            if (removedNodeIds.Count == 0)
             {
-                try { SceneCheckpoints.DeleteBranch(treeId, FormatBranchId(removedId)); } catch { }
+                return;
             }
+            if (removedNodeIds.Contains(0))
+            {
+                try
+                {
+                    foreach (var header in SceneCheckpoints.CatalogTree(treeId))
+                    {
+                        try { SceneCheckpoints.RemoveCheckpoint(header.CheckpointId); } catch { }
+                    }
+                }
+                catch { }
+                return;
+            }
+            // Only drop unreferenced stray packets belonging to removed branches.
+            // Checkpoints still retained by surviving timeline nodes are shared across branches by InputPrefixSha256.
+            var removedBranches = new HashSet<string>(
+                removedNodeIds.Select(FormatBranchId),
+                StringComparer.Ordinal);
+            try
+            {
+                foreach (var header in SceneCheckpoints.CatalogTree(treeId))
+                {
+                    if (!removedBranches.Contains(header.Scope.BranchId))
+                        continue;
+                    if (retainedCheckpointIds != null && retainedCheckpointIds.Contains(header.CheckpointId))
+                        continue;
+                    try { SceneCheckpoints.RemoveCheckpoint(header.CheckpointId); } catch { }
+                }
+            }
+            catch { }
         }
 
         private void UseSelectedWorldline()
