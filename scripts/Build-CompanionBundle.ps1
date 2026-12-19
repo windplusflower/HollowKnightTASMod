@@ -199,7 +199,7 @@ function Write-UnsignedCompanionManifest {
     $unsignedManifest = [ordered]@{
         schemaVersion = 1
         product = 'HollowKnightTAS.Companion'
-        version = '1.3.5'
+        version = '1.3.7'
         rid = 'win-x64'
         runtimeProtocolMin = 1
         runtimeProtocolMax = 1

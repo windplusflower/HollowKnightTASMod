@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>HollowKnightTAS.BundleTool</AssemblyName>
     <RootNamespace>HollowKnightTAS.BundleTool</RootNamespace>
-    <Version>1.3.5</Version>
+    <Version>1.3.7</Version>
   </PropertyGroup>
 
   <ItemGroup>

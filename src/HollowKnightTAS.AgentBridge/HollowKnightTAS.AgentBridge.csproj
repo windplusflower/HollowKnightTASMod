@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>HollowKnightTAS.AgentBridge</AssemblyName>
     <RootNamespace>HollowKnightTAS.AgentBridge</RootNamespace>
-    <Version>1.3.5</Version>
+    <Version>1.3.7</Version>
   </PropertyGroup>
 
   <ItemGroup>
