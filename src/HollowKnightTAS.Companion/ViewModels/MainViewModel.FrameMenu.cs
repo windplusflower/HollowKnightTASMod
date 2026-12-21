@@ -648,7 +648,8 @@ namespace HollowKnightTAS.Companion.ViewModels
 
         private async Task WaitForColdReplayBoundaryAsync(ReplayPerformanceTrace? timing, CancellationToken cancellationToken)
         {
-            var deadline = DateTime.UtcNow.AddMinutes(10);
+            var waitStartedAt = DateTime.UtcNow;
+            var deadline = waitStartedAt.AddMinutes(10);
             var progressObserved = false;
             while (true)
             {
@@ -667,7 +668,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                 if (startupBoot.FullRunFaultCode != 0) throw new InvalidOperationException("重放遇到原生错误：" + startupBoot.FullRunFaultCode);
                 if (startupBoot.IsWaiting) break;
                 if (DateTime.UtcNow >= deadline) throw new TimeoutException("重放等待超时，可手动暂停检查状态。");
-                await Task.Delay(100, cancellationToken);
+                await Task.Delay((DateTime.UtcNow - waitStartedAt).TotalMilliseconds < 500 ? 10 : 25, cancellationToken);
             }
         }
 
@@ -695,7 +696,8 @@ namespace HollowKnightTAS.Companion.ViewModels
             var loadStarted = await fullRunMovies!.RunAsync(startupBoot.NativeCompletedFrames, cancellationToken);
             if (loadStarted.Mode == "Fault") throw new InvalidOperationException(loadStarted.Error);
 
-            var cDeadline = DateTime.UtcNow.AddSeconds(60);
+            var cWaitStart = DateTime.UtcNow;
+            var cDeadline = cWaitStart.AddSeconds(60);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -705,7 +707,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                 if (status.TryGetValue("status", out var s) && s == "AwaitingApplyAtC" && startupBoot.IsWaiting) break;
                 if (s == "Failed" || s == "Cancelled") throw new InvalidOperationException("检查点准备阶段失败: " + s);
                 if (DateTime.UtcNow >= cDeadline) throw new TimeoutException("等待目标 S0 边界超时。");
-                await Task.Delay(50, cancellationToken);
+                await Task.Delay((DateTime.UtcNow - cWaitStart).TotalMilliseconds < 500 ? 10 : 25, cancellationToken);
             }
 
             await checkpointClient.ApplyRestoreAsync(checkpointId, scope, binding, cancellationToken, targetMovieFrame: targetFrame);
@@ -722,7 +724,8 @@ namespace HollowKnightTAS.Companion.ViewModels
             // 从 S0 推进经过 K 并精确停在目标帧（K 或 targetFrame）。
             var resumeStarted = await fullRunMovies.RunAsync(startupBoot.NativeCompletedFrames, cancellationToken);
             if (resumeStarted.Mode == "Fault") throw new InvalidOperationException(resumeStarted.Error);
-            var deadline = DateTime.UtcNow.AddMinutes(10);
+            var resumeWaitStart = DateTime.UtcNow;
+            var deadline = resumeWaitStart.AddMinutes(10);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -730,7 +733,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                 if (startupBoot.FullRunFaultCode != 0) throw new InvalidOperationException("检查点补跑遇到原生错误：" + startupBoot.FullRunFaultCode);
                 if (startupBoot.IsWaiting) break;
                 if (DateTime.UtcNow >= deadline) throw new TimeoutException("重放等待超时，可手动暂停检查状态。");
-                await Task.Delay(100, cancellationToken);
+                await Task.Delay((DateTime.UtcNow - resumeWaitStart).TotalMilliseconds < 500 ? 10 : 25, cancellationToken);
             }
         }
     }

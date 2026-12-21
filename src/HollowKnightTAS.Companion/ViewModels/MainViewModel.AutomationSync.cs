@@ -745,6 +745,8 @@ namespace HollowKnightTAS.Companion.ViewModels
                 traceFields["stopOnSceneChange"] = stopOnSceneChange;
             if (command.Arguments.TryGetValue("stopOnBossDeath", out var stopOnBossDeath))
                 traceFields["stopOnBossDeath"] = stopOnBossDeath;
+            if (command.Arguments.TryGetValue("view", out var traceView) && !string.IsNullOrEmpty(traceView))
+                traceFields["view"] = traceView;
 
             await SendRuntimeTraceCommandAsync(session, IpcMessageTypes.FullRunStartTrace,
                 traceFields, IpcMessageTypes.CommandAccepted, CancellationToken.None);
@@ -753,7 +755,8 @@ namespace HollowKnightTAS.Companion.ViewModels
             if (started.Mode == "Fault")
                 throw new InvalidOperationException(started.Error);
 
-            var deadline = DateTime.UtcNow.AddMinutes(5);
+            var waitStartedAt = DateTime.UtcNow;
+            var deadline = waitStartedAt.AddMinutes(5);
             while (true)
             {
                 startupBoot.Refresh();
@@ -763,7 +766,7 @@ namespace HollowKnightTAS.Companion.ViewModels
                     break;
                 if (DateTime.UtcNow >= deadline)
                     throw new TimeoutException("Trace 等待暂停超时。");
-                await Task.Delay(50);
+                await Task.Delay((DateTime.UtcNow - waitStartedAt).TotalMilliseconds < 500 ? 10 : 25);
             }
 
             var traceResponse = await SendRuntimeTraceCommandAsync(session, IpcMessageTypes.FullRunGetTrace,
@@ -776,13 +779,23 @@ namespace HollowKnightTAS.Companion.ViewModels
 
             var traceJson = traceResponse.TryGetValue("traceJson", out var inlineJson) ? inlineJson : string.Empty;
             var tracePath = traceResponse.TryGetValue("tracePath", out var pathValue) ? pathValue : string.Empty;
+            var returnedTracePath = string.Empty;
             if (string.IsNullOrEmpty(traceJson) && !string.IsNullOrEmpty(tracePath))
             {
                 var fullTracePath = Path.GetFullPath(tracePath);
                 var shadowRoot = Path.GetFullPath(fullRunMovies.ShadowRoot) + Path.DirectorySeparatorChar;
                 if (!fullTracePath.StartsWith(shadowRoot, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Trace output path is outside the protected shadow root.");
-                traceJson = await File.ReadAllTextAsync(fullTracePath, new UTF8Encoding(false, true));
+                var info = new FileInfo(fullTracePath);
+                if (info.Exists && info.Length <= 650000)
+                {
+                    traceJson = await File.ReadAllTextAsync(fullTracePath, new UTF8Encoding(false, true));
+                }
+                else
+                {
+                    // Avoid exceeding the 1 MiB Automation pipe frame limit; caller reads tracePath directly.
+                    returnedTracePath = fullTracePath;
+                }
             }
 
             var stopReason = traceResponse.TryGetValue("stopReason", out var reasonValue) ? reasonValue : string.Empty;
@@ -805,7 +818,8 @@ namespace HollowKnightTAS.Companion.ViewModels
                 ["nativeFrame"] = traceResponse["nativeFrame"],
                 ["stopReason"] = stopReason,
                 ["sampleCount"] = traceResponse["sampleCount"],
-                ["traceJson"] = traceJson
+                ["traceJson"] = traceJson,
+                ["tracePath"] = returnedTracePath
             });
         }
 

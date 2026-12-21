@@ -28,7 +28,11 @@ namespace HollowKnightTAS.Runtime.Observation
             };
         }
 
-        internal static Dictionary<string, object?> CaptureData(long nativeFrame, long movieFrame)
+        internal static Dictionary<string, object?> CaptureData(
+            long nativeFrame,
+            long movieFrame,
+            bool includeEnemies = true,
+            bool includeHazards = true)
         {
             var scene = USceneManager.GetActiveScene().name;
             var manager = Values.ReadStatic(typeof(GameManager), "_instance") as GameManager;
@@ -37,16 +41,19 @@ namespace HollowKnightTAS.Runtime.Observation
             var inTransition = manager != null
                 && ((Values.Read(manager, "<IsInSceneTransition>k__BackingField") as bool?) ?? false);
 
-            return new Dictionary<string, object?>(StringComparer.Ordinal)
+            var data = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["nativeFrame"] = nativeFrame,
                 ["movieFrame"] = movieFrame,
                 ["scene"] = scene,
                 ["inTransition"] = inTransition,
-                ["hero"] = CaptureHero(hero, player),
-                ["enemies"] = CaptureEnemies(),
-                ["hazards"] = CaptureHazards()
+                ["hero"] = CaptureHero(hero, player)
             };
+            if (includeEnemies)
+                data["enemies"] = CaptureEnemies();
+            if (includeHazards)
+                data["hazards"] = CaptureHazards();
+            return data;
         }
 
         private static Dictionary<string, object?>? CaptureHero(HeroController? hero, PlayerData? player)

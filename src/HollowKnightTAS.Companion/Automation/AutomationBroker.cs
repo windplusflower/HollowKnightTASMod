@@ -3316,7 +3316,7 @@ namespace HollowKnightTAS.Companion.Automation
                     break;
                 case AutomationCommandIds.FullRunTrace:
                     required = new[] { "frames" };
-                    optional = new[] { "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame" };
+                    optional = new[] { "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame", "view" };
                     break;
                 case AutomationCommandIds.FullRunStop:
                 case AutomationCommandIds.FullRunStep:
@@ -3644,6 +3644,10 @@ namespace HollowKnightTAS.Companion.Automation
                     if (arguments.TryGetValue("expectedNativeFrame", out var traceExpectedNative)
                         && !TryInt64(traceExpectedNative, 0, long.MaxValue, out _))
                         return "expectedNativeFrame must be a non-negative Int64.";
+                    if (arguments.TryGetValue("view", out var traceView)
+                        && traceView != "combat" && traceView != "hero"
+                        && traceView != "hero_enemies" && traceView != "hero_hazards")
+                        return "view must be combat, hero, hero_enemies, or hero_hazards.";
                     break;
                 case AutomationCommandIds.StudioSaveTimelineNode:
                     if (arguments.TryGetValue("frame", out var saveFrame)

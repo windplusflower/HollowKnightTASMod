@@ -354,6 +354,21 @@ public sealed class StudioAutomationSyncTests
         Assert.IsFalse(invalidInterval.Success);
         Assert.AreEqual("InvalidArguments", invalidInterval.ResultCode);
 
+        var invalidView = await h.DispatchBroker(AutomationCommandIds.FullRunTrace, AutomationScope.ControlPlayback, new Dictionary<string, string>
+        {
+            ["frames"] = "60",
+            ["view"] = "invalid_view"
+        });
+        Assert.IsFalse(invalidView.Success);
+        Assert.AreEqual("InvalidArguments", invalidView.ResultCode);
+
+        var validHeroView = await h.DispatchBroker(AutomationCommandIds.FullRunTrace, AutomationScope.ControlPlayback, new Dictionary<string, string>
+        {
+            ["frames"] = "60",
+            ["view"] = "hero"
+        });
+        Assert.AreNotEqual("InvalidArguments", validHeroView.ResultCode);
+
         var combatSnapshot = await h.DispatchBroker(AutomationCommandIds.GetWorldSnapshot, AutomationScope.ObserveStateDeep, new Dictionary<string, string>
         {
             ["view"] = "combat"

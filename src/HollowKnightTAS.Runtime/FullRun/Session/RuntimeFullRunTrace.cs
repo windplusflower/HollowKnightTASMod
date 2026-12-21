@@ -27,6 +27,8 @@ namespace HollowKnightTAS.Runtime.FullRun
         private bool stopOnDamage = true;
         private bool stopOnSceneChange = true;
         private bool stopOnBossDeath;
+        private bool includeEnemies = true;
+        private bool includeHazards = true;
         private int? baselineHealth;
         private string baselineScene = string.Empty;
         private bool hadAliveEnemy;
@@ -45,7 +47,9 @@ namespace HollowKnightTAS.Runtime.FullRun
             int interval,
             bool stopDamage,
             bool stopSceneChange,
-            bool stopBossDeath)
+            bool stopBossDeath,
+            bool captureEnemies = true,
+            bool captureHazards = true)
         {
             lock (sync)
             {
@@ -60,11 +64,13 @@ namespace HollowKnightTAS.Runtime.FullRun
                 stopOnDamage = stopDamage;
                 stopOnSceneChange = stopSceneChange;
                 stopOnBossDeath = stopBossDeath;
+                includeEnemies = captureEnemies;
+                includeHazards = captureHazards;
                 baselineHealth = RuntimeCombatObserver.ReadTotalHealth();
                 baselineScene = USceneManager.GetActiveScene().name;
                 hadAliveEnemy = stopBossDeath && RuntimeCombatObserver.HasAliveEnemy();
                 stopReason = string.Empty;
-                samples.Add(RuntimeCombatObserver.CaptureData(currentNativeFrame, startMovieFrame));
+                samples.Add(RuntimeCombatObserver.CaptureData(currentNativeFrame, startMovieFrame, includeEnemies, includeHazards));
             }
         }
 
@@ -101,7 +107,7 @@ namespace HollowKnightTAS.Runtime.FullRun
 
                 bool shouldSample = reason != null || (currentMovieFrame - startFrame) % sampleInterval == 0;
                 if (shouldSample)
-                    samples.Add(RuntimeCombatObserver.CaptureData(completedNativeFrame, currentMovieFrame));
+                    samples.Add(RuntimeCombatObserver.CaptureData(completedNativeFrame, currentMovieFrame, includeEnemies, includeHazards));
 
                 if (reason != null)
                 {
@@ -124,7 +130,7 @@ namespace HollowKnightTAS.Runtime.FullRun
                 endFrame = currentMovieFrame;
                 lastNativeFrame = completedNativeFrame;
                 if (samples.Count == 0 || !Equals(samples[samples.Count - 1]["movieFrame"], currentMovieFrame))
-                    samples.Add(RuntimeCombatObserver.CaptureData(completedNativeFrame, currentMovieFrame));
+                    samples.Add(RuntimeCombatObserver.CaptureData(completedNativeFrame, currentMovieFrame, includeEnemies, includeHazards));
                 stopReason = reason;
                 active = false;
             }

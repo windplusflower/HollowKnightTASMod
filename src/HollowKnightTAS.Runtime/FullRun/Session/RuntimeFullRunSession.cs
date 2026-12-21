@@ -323,7 +323,7 @@ namespace HollowKnightTAS.Runtime.FullRun
 
         public void StartTrace(IReadOnlyDictionary<string, string> fields)
         {
-            ValidateObservationFields(fields, "frames", "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame");
+            ValidateObservationFields(fields, "frames", "sampleInterval", "stopOnDamage", "stopOnSceneChange", "stopOnBossDeath", "expectedNativeFrame", "view");
             if (IsVideoExportActive)
                 throw new InvalidOperationException("Finish or cancel video export before tracing the Movie.");
             if (!clock.IsPaused || !inputReady || (mode != "Recording" && mode != "Replay"))
@@ -348,12 +348,36 @@ namespace HollowKnightTAS.Runtime.FullRun
             var stopOnDamage = !fields.TryGetValue("stopOnDamage", out var damageText) || bool.Parse(damageText);
             var stopOnSceneChange = !fields.TryGetValue("stopOnSceneChange", out var sceneText) || bool.Parse(sceneText);
             var stopOnBossDeath = fields.TryGetValue("stopOnBossDeath", out var bossText) && bool.Parse(bossText);
+            var view = fields.TryGetValue("view", out var viewText) && !string.IsNullOrEmpty(viewText) ? viewText : "combat";
+            bool captureEnemies;
+            bool captureHazards;
+            switch (view)
+            {
+                case "combat":
+                    captureEnemies = true;
+                    captureHazards = true;
+                    break;
+                case "hero":
+                    captureEnemies = false;
+                    captureHazards = false;
+                    break;
+                case "hero_enemies":
+                    captureEnemies = true;
+                    captureHazards = false;
+                    break;
+                case "hero_hazards":
+                    captureEnemies = false;
+                    captureHazards = true;
+                    break;
+                default:
+                    throw new ArgumentException("view must be combat, hero, hero_enemies, or hero_hazards.", "view");
+            }
             EnsureSceneObservationAllowed();
 
             observationQueue.Invoke(nativeFrame =>
             {
                 EnsureSceneObservationAllowed();
-                activeTrace.Start(movieFrame, nativeFrame, frames, sampleInterval, stopOnDamage, stopOnSceneChange, stopOnBossDeath);
+                activeTrace.Start(movieFrame, nativeFrame, frames, sampleInterval, stopOnDamage, stopOnSceneChange, stopOnBossDeath, captureEnemies, captureHazards);
                 return true;
             });
             restoreDrawing.Dispose();

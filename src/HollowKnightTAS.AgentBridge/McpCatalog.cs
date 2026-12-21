@@ -179,7 +179,7 @@ namespace HollowKnightTAS.AgentBridge
                     false),
                 Tool(
                     "hktas_trace",
-                    "Run up to frames (1..2000) in-process at full speed, sampling combat snapshots and auto-pausing on stop conditions.",
+                    "Run up to frames (1..2000) in-process at full speed, sampling snapshots (view: combat, hero, hero_enemies, or hero_hazards) and auto-pausing on stop conditions.",
                     Schema(
                         Props(
                             ("frames", Integer(1, 2000)),
@@ -187,6 +187,7 @@ namespace HollowKnightTAS.AgentBridge
                             ("stopOnDamage", Boolean()),
                             ("stopOnSceneChange", Boolean()),
                             ("stopOnBossDeath", Boolean()),
+                            ("view", String(16)),
                             ("expectedNativeFrame", Integer(0))),
                         new[] { "frames" }),
                     false),
