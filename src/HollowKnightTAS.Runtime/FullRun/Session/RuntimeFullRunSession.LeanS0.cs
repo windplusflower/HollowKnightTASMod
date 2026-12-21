@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using GlobalEnums;
 using HollowKnightTAS.Core.Cryptography;
+using HollowKnightTAS.Core.FullRun;
 using HollowKnightTAS.Core.Movie;
 using HollowKnightTAS.Core.SceneCheckpoints;
 using HollowKnightTAS.Runtime.Rng;
@@ -706,8 +707,11 @@ namespace HollowKnightTAS.Runtime.FullRun
             lastConsumedHeroStatsFrame = -1;
             if (hasWarpAtRestoredFrame || string.IsNullOrEmpty(packet.C6_TransitionInfo?.EntryGateName))
                 LoadingSerialSceneProbe.ArmWarpGateFallback();
-            activeFrameRate = c12.ActiveFrameRate;
-            recordingFrameRate = c12.RecordingFrameRate;
+            activeFrameRate = FullRunFrameRatePolicy.NormalizeRestoredFrameRate(c12.ActiveFrameRate);
+            recordingFrameRate = FullRunFrameRatePolicy.NormalizeRestoredFrameRate(c12.RecordingFrameRate);
+            DeterministicCinematics.FrameDuration = 1d / (double)activeFrameRate;
+            UnityEngine.Time.captureDeltaTime = 0f;
+            UnityEngine.Application.targetFrameRate = (int)decimal.Ceiling(activeFrameRate);
             titleReadySeen = c12.TitleReadySeen;
             firstLevelActivationPending = c12.FirstLevelActivationPending;
             randomSeedSceneName = c12.RandomSeedScene;

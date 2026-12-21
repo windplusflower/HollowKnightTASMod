@@ -7,6 +7,7 @@ using System.Threading;
 using System.Linq;
 using System.Globalization;
 using GlobalEnums;
+using HollowKnightTAS.Core.FullRun;
 using HollowKnightTAS.Core.Movie;
 using HollowKnightTAS.Runtime.Input;
 using HollowKnightTAS.Runtime.Timing;
@@ -673,38 +674,48 @@ namespace HollowKnightTAS.Runtime.FullRun
                         randomSeedHandshakePending = false;
                     }
                 }
-                if (ready) CompleteSceneCheckpointBoundary(completed);
-                activeFrameRate = recordingFrameRate;
-                if (replayMovie != null)
+                if (ready)
                 {
-                    AdvanceTimingRunToMovieFrame();
-                    activeFrameRate = replayMovie.Runs[timingRunIndex].FramesPerSecond;
-                    // Loading/scene seed handshake frames do not consume Movie frames.
-                    // This callback runs on the game thread before the native PlayerLoop.
-                    // Apply after scene synchronization, once for the input-ready frame;
-                    // never reuse the scene-sync helper (it advances the scene epoch).
-                    if (ready && replayMovie.Runs[timingRunIndex].RngSeed is int seed)
+                    CompleteSceneCheckpointBoundary(completed);
+                    var nextFrameRate = recordingFrameRate;
+                    if (replayMovie != null)
                     {
-                        UnityEngine.Random.InitState(seed);
-                        Modding.Logger.LogDebug("[HKTAS] Movie RNG seed: frame=" + movieFrame
-                            + " native=" + completed + " seed=" + seed);
-                    }
-                    if (ready && replayMovie.Runs[timingRunIndex].HeroStats is FrameHeroStats heroStats
-                        && lastConsumedHeroStatsFrame != movieFrame)
-                    {
-                        lastConsumedHeroStatsFrame = movieFrame;
-                        if (boundary == "GameplayInput")
+                        AdvanceTimingRunToMovieFrame();
+                        nextFrameRate = replayMovie.Runs[timingRunIndex].FramesPerSecond;
+                        // Loading/scene seed handshake frames do not consume Movie frames.
+                        // This callback runs on the game thread before the native PlayerLoop.
+                        // Apply after scene synchronization, once for the input-ready frame;
+                        // never reuse the scene-sync helper (it advances the scene epoch).
+                        if (replayMovie.Runs[timingRunIndex].RngSeed is int seed)
                         {
-                            TryApplyFrameHeroStats(movieFrame, heroStats);
+                            UnityEngine.Random.InitState(seed);
+                            Modding.Logger.LogDebug("[HKTAS] Movie RNG seed: frame=" + movieFrame
+                                + " native=" + completed + " seed=" + seed);
                         }
-                        else
+                        if (replayMovie.Runs[timingRunIndex].HeroStats is FrameHeroStats heroStats
+                            && lastConsumedHeroStatsFrame != movieFrame)
                         {
-                            Modding.Logger.Log($"[HKTAS] Skipped frame heroStats at movieFrame={movieFrame} (boundary={boundary}).");
+                            lastConsumedHeroStatsFrame = movieFrame;
+                            if (boundary == "GameplayInput")
+                            {
+                                TryApplyFrameHeroStats(movieFrame, heroStats);
+                            }
+                            else
+                            {
+                                Modding.Logger.Log($"[HKTAS] Skipped frame heroStats at movieFrame={movieFrame} (boundary={boundary}).");
+                            }
                         }
                     }
+                    activeFrameRate = FullRunFrameRatePolicy.ResolveFrameRate(true, activeFrameRate, nextFrameRate);
                 }
-                clock.SetFrameRate(ready ? activeFrameRate : 50);
-                DeterministicCinematics.FrameDuration = 1d / (double)(ready ? activeFrameRate : 50m);
+                else
+                {
+                    // Scene transitions and loading frames reuse the pre-transition frame's rate
+                    // (or 50 FPS during initial startup before the first input-ready frame).
+                    activeFrameRate = FullRunFrameRatePolicy.ResolveFrameRate(false, activeFrameRate, recordingFrameRate);
+                }
+                clock.SetFrameRate(activeFrameRate);
+                DeterministicCinematics.FrameDuration = 1d / (double)activeFrameRate;
                 infoTiming.BeginFrame(movieFrame, completed, ready, boundary);
                 infoRng.EnsureBaseline();
                 loadingBoundaryProbe?.Sample(ready ? "before" : "loading", boundary);
