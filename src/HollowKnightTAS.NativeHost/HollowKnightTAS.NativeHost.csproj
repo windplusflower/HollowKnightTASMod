@@ -5,7 +5,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>HollowKnightTAS.NativeHost</AssemblyName>
     <RootNamespace>HollowKnightTAS.NativeHost</RootNamespace>
-    <Version>1.3.7</Version>
+    <Version>1.4.8</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PlatformTarget>x64</PlatformTarget>
     <UseAppHost>true</UseAppHost>
